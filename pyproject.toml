@@ -6,6 +6,8 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "pyspark==4.3.0",
+    "setuptools>=78",
+    "spark-nlp==7.0.1",
 ]
 
 [build-system]
@@ -21,3 +23,5 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["sparknlp: needs the Spark NLP JARs and model; run with -m sparknlp"]
+addopts = "-m 'not sparknlp'"
