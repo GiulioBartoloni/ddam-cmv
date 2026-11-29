@@ -1,3 +1,5 @@
+import csv
+
 import numpy as np
 from pyspark.ml.feature import CountVectorizer, RegexTokenizer, StopWordsRemover
 from pyspark.ml.functions import vector_to_array
@@ -63,3 +65,22 @@ def shape_profiles(labels: DataFrame, posts: DataFrame) -> list[dict]:
         p["flag_year"] = any(p[f"year_{y}"] > 2 * overall[f"year_{y}"] for y in YEARS)
         profiles.append(p)
     return profiles
+
+
+def read_topics(path: str) -> list[dict]:
+    with open(path, newline="") as f:
+        return [{**row, "cluster": int(row["cluster"])} for row in csv.DictReader(f)]
+
+
+def apply_grouping(post_cluster: DataFrame, topics: list[dict]) -> DataFrame:
+    mapped = [t["cluster"] for t in topics]
+    present = {r.cluster for r in post_cluster.select("cluster").distinct().collect()}
+    if len(mapped) != len(set(mapped)):
+        raise ValueError("a cluster appears twice in the topics")
+    if set(mapped) != present:
+        raise ValueError(f"clusters differ: missing {present - set(mapped)}, unknown {set(mapped) - present}")
+    if any(not t["broad_topic"].strip() for t in topics):
+        raise ValueError("a broad topic is empty")
+    mapping = post_cluster.sparkSession.createDataFrame([(t["cluster"], t["broad_topic"]) for t in topics],
+                                                        ["cluster", "broad_topic"])
+    return post_cluster.join(F.broadcast(mapping), "cluster").select("post_id", "split", "cluster", "broad_topic")

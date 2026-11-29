@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 from pyspark.ml.linalg import Vectors
 
-from cmv.describe import ctfidf, nearest_posts, shape_profiles, top_words, word_counts
+from cmv.describe import apply_grouping, ctfidf, nearest_posts, read_topics, shape_profiles, top_words, word_counts
+from helpers import values
 
 
 def test_ctfidf_hand_computed():
@@ -41,3 +42,35 @@ def test_shape_profiles_flags_use_training_posts(spark):
     assert got[0]["flag_title_only"] and got[0]["flag_year"]
     assert got[1]["n_test"] == 1 and got[1]["title_only_share"] == 0
     assert not got[1]["flag_title_only"] and not got[1]["flag_year"]
+
+
+@pytest.fixture
+def post_cluster(spark):
+    return spark.createDataFrame([("a", "train", 0), ("b", "train", 1), ("c", "test", 1)], ["post_id", "split", "cluster"])
+
+
+def topic(cluster, broad):
+    return {"cluster": cluster, "name": f"n{cluster}", "broad_topic": broad, "reason": "r"}
+
+
+@pytest.mark.parametrize("topics", [
+    [topic(0, "X")],
+    [topic(0, "X"), topic(1, "Y"), topic(2, "Z")],
+    [topic(0, "X"), topic(0, "X"), topic(1, "Y")],
+    [topic(0, "X"), topic(1, "")],
+])
+def test_apply_grouping_rejects_bad_mapping(post_cluster, topics):
+    with pytest.raises(ValueError):
+        apply_grouping(post_cluster, topics)
+
+
+def test_apply_grouping(post_cluster):
+    out = apply_grouping(post_cluster, [topic(0, "X"), topic(1, "Y")])
+    assert out.columns == ["post_id", "split", "cluster", "broad_topic"]
+    assert values(out, "post_id", "broad_topic") == {"a": "X", "b": "Y", "c": "Y"}
+
+
+def test_read_topics(tmp_path):
+    path = tmp_path / "t.csv"
+    path.write_text("cluster,name,broad_topic,reason\n0,Guns,Law and crime,gun words\n")
+    assert read_topics(str(path)) == [{"cluster": 0, "name": "Guns", "broad_topic": "Law and crime", "reason": "gun words"}]

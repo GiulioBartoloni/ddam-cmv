@@ -4,10 +4,10 @@ PySpark pipeline for the DDAM group project at the University of Pisa. It reads 
 
 ## Setup
 1. Install Java 21 (Spark 4.3 does not run on Java 27) and [uv](https://docs.astral.sh/uv/).
-2. `uv sync` installs Python 3.14, PySpark 4.3.0 and pytest into `.venv`.
+2. `uv sync` installs Python 3.14, PySpark 4.3.0, Spark NLP 7.0.1 and pytest into `.venv`.
 3. `cp .env.example .env`, then set `JAVA_HOME`, and the driver memory for your machine.
 
-Every command runs as `uv run --env-file .env ...`.
+Every command runs as `uv run --env-file .env ...`. The first Spark NLP run (the embeddings, or `pytest -m sparknlp`) downloads its JARs from Maven Central and the `bge_small_en_v1.5` model from John Snow Labs, about 1.4 GB in all, cached in `data/sparknlp/`.
 
 ## Data
 Download `threads.jsonl.bz2` from Zenodo record [3778298](https://zenodo.org/records/3778298) (Webis-CMV-20, CC BY 4.0) into `data/raw/`. Everything the pipeline writes goes under `data/` (or `CMV_DATA_DIR`), which git ignores.
@@ -21,12 +21,27 @@ uv run --env-file .env python scripts/03_split.py     # clean -> analysis datase
 
 After stage 2, two lists in `data/quality/` are reviewed by hand: `announcement_candidates.csv` and `repeat_award_threads.csv`. Confirmed rows go into `config/exclusions.csv` (`post_id,reason,note`, with reason `announcement` or `joke_deltas`), and stages 2 and 3 are run again.
 
+Topic clustering (U1) then runs on `u1/posts`:
+```bash
+CMV_DRIVER_MEMORY=6g uv run --env-file .env python scripts/u1_embed.py   # BGE embeddings, about 75 min; rerun to resume
+uv run --env-file .env python scripts/u1_grid.py        # K-means and bisecting K-means, k 15-50, 3 seeds; data/u1/grid.csv
+uv run --env-file .env python scripts/u1_assign.py      # labels every post with the committed model in config/u1_model/
+uv run --env-file .env python scripts/u1_describe.py    # data/u1/cluster_sheet.md
+uv run --env-file .env python scripts/u1_baselines.py   # random partition and TF-IDF K-means; data/u1/baselines.csv
+uv run --env-file .env python scripts/u1_group.py       # broad topics from config/u1_topics.csv
+```
+
+The grid is only needed to redo the choice of model. To get our cluster numbers, run `u1_assign.py` without arguments after the embeddings: it uses the committed model in `config/u1_model/` (K-means, k = 35, seed 2). `u1_assign.py --from-grid RUN` replaces that model with another grid run, such as `kmeans_k35_s2`.
+
 | Output | Rows (full data) | Used by |
 |---|---|---|
-| `data/parquet/u1/posts` | 50,855 | topic clustering |
-| `data/parquet/openness/posts` | 38,212 | delta rates |
-| `data/parquet/hostility/posts` | 50,855 | Rule-2 rates |
-| `data/parquet/hostility/rule2_events` | 10,984 | Rule-2 rates |
+| `data/parquet/u1/posts` | 50,585 | topic clustering |
+| `data/parquet/openness/posts` | 37,955 | delta rates |
+| `data/parquet/hostility/posts` | 50,585 | Rule-2 rates |
+| `data/parquet/hostility/rule2_events` | 10,972 | Rule-2 rates |
+| `data/parquet/u1/embeddings` | 50,585 | topic clustering |
+| `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
+| `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 
 ## Tests
-`uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`).
+`uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`). The two Spark NLP tests are skipped by default; run them on their own with `uv run --env-file .env pytest -m sparknlp`.
