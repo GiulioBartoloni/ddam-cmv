@@ -1,6 +1,8 @@
 import itertools
 import os
 
+import numpy as np
+
 from pyspark.ml import PipelineModel
 from pyspark.ml.clustering import BisectingKMeans, KMeans
 from pyspark.ml.evaluation import ClusteringEvaluator
@@ -24,6 +26,15 @@ def save_model(model, path: str) -> None:
 
 def load_model(path: str) -> PipelineModel:
     return PipelineModel.load(path)
+
+
+def assign(emb: DataFrame, model: PipelineModel) -> DataFrame:
+    return model.transform(emb).select("post_id", "split", F.col("prediction").alias("cluster"))
+
+
+def centres(model: PipelineModel) -> np.ndarray:
+    c = np.array(model.stages[0].clusterCenters())
+    return c / np.linalg.norm(c, axis=1, keepdims=True)
 
 
 def silhouette(predictions: DataFrame, prediction_col: str = "prediction") -> float:
