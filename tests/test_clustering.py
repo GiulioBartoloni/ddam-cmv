@@ -3,7 +3,8 @@ import pytest
 from pyspark.ml.linalg import Vectors
 from pyspark.sql import functions as F
 
-from cmv.clustering import SEEDS, assign, centres, fit, load_model, save_model, silhouette, stability
+from cmv.clustering import (SEEDS, assign, centres, fit, load_model, random_partition, save_model, silhouette,
+                            stability, tfidf_kmeans)
 from helpers import values
 
 
@@ -53,3 +54,18 @@ def test_centres_unit_length(synthetic, tmp_path):
     save_model(fit(synthetic, "bisecting", 3, 1), str(tmp_path / "m"))
     c = centres(load_model(str(tmp_path / "m")))
     assert c.shape == (3, 8) and np.allclose(np.linalg.norm(c, axis=1), 1.0)
+
+
+def test_random_partition_sizes_and_seed(spark):
+    df = spark.createDataFrame([(str(i),) for i in range(5)], ["post_id"])
+    a = random_partition(df, {0: 3, 1: 2}, seed=7)
+    assert sorted(r.cluster for r in a.collect()) == [0, 0, 0, 1, 1]
+    assert values(a, "post_id", "cluster") == values(random_partition(df, {0: 3, 1: 2}, seed=7), "post_id", "cluster")
+
+
+def test_tfidf_kmeans_separates_groups_and_drops_empty(spark):
+    rows = [(f"c{i}", "cats kittens purring whiskers") for i in range(5)] + \
+           [(f"m{i}", "markets stocks bonds inflation") for i in range(5)] + [("e0", "it is the")]
+    out = values(tfidf_kmeans(spark.createDataFrame(rows, ["post_id", "post_text"]), 2, 1, min_df=1), "post_id", "cluster")
+    assert "e0" not in out and len(out) == 10
+    assert len({out[f"c{i}"] for i in range(5)}) == 1 and out["c0"] != out["m0"]

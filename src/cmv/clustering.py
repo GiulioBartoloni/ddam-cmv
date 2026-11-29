@@ -6,9 +6,11 @@ import numpy as np
 from pyspark.ml import PipelineModel
 from pyspark.ml.clustering import BisectingKMeans, KMeans
 from pyspark.ml.evaluation import ClusteringEvaluator
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.ml.feature import IDF, CountVectorizer, Normalizer
+from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
+from cmv.describe import tokenize
 from cmv.metrics import ari, contingency
 
 ALGORITHMS = {"kmeans": KMeans, "bisecting": BisectingKMeans}
@@ -85,3 +87,28 @@ def stability(spark: SparkSession, paths: list[str]) -> float:
         b = spark.read.parquet(q).withColumnRenamed("cluster", "b")
         scores.append(ari(contingency(a.join(b, "post_id"), "a", "b")))
     return sum(scores) / len(scores)
+
+
+def random_partition(df: DataFrame, sizes: dict[int, int], seed: int) -> DataFrame:
+    numbered = df.select("post_id").withColumn("i", F.row_number().over(Window.orderBy(F.rand(seed))))
+    cluster = None
+    end = 0
+    for c in sorted(sizes):
+        end += sizes[c]
+        if cluster is None:
+            cluster = F.when(F.col("i") <= end, c)
+        else:
+            cluster = cluster.when(F.col("i") <= end, c)
+    return numbered.select("post_id", cluster.alias("cluster"))
+
+
+def tfidf_kmeans(train_text: DataFrame, k: int, seed: int, min_df: int = 20) -> DataFrame:
+    words = tokenize(train_text)
+    vectorizer = CountVectorizer(inputCol="words", outputCol="counts", minDF=min_df).fit(words)
+    vocab = train_text.sparkSession.createDataFrame([(w,) for w in vectorizer.vocabulary], ["word"])
+    with_vocab_word = words.select("post_id", F.explode("words").alias("word")).join(F.broadcast(vocab), "word", "left_semi")
+    counts = vectorizer.transform(words.join(with_vocab_word, "post_id", "left_semi"))
+    tfidf = IDF(inputCol="counts", outputCol="tfidf").fit(counts).transform(counts)
+    features = Normalizer(inputCol="tfidf", outputCol="features").transform(tfidf)
+    model = KMeans(k=k, seed=seed, maxIter=50, distanceMeasure="cosine").fit(features)
+    return model.transform(features).select("post_id", F.col("prediction").alias("cluster"), "features")

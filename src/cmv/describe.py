@@ -8,9 +8,13 @@ from pyspark.sql import functions as F
 YEARS = [2013, 2014, 2015, 2016]
 
 
-def word_counts(texts: DataFrame, labels: DataFrame, min_df: int = 20) -> tuple[np.ndarray, list[str]]:
+def tokenize(texts: DataFrame) -> DataFrame:
     tokens = RegexTokenizer(inputCol="post_text", outputCol="tokens", pattern="[a-zA-Z]{3,}", gaps=False).transform(texts)
-    words = StopWordsRemover(inputCol="tokens", outputCol="words").transform(tokens)
+    return StopWordsRemover(inputCol="tokens", outputCol="words").transform(tokens)
+
+
+def word_counts(texts: DataFrame, labels: DataFrame, min_df: int = 20) -> tuple[np.ndarray, list[str]]:
+    words = tokenize(texts)
     vectorizer = CountVectorizer(inputCol="words", outputCol="counts", minDF=min_df).fit(words)
     sums = (vectorizer.transform(words).join(labels, "post_id")
             .groupBy("cluster").agg(Summarizer.sum(F.col("counts")).alias("total")).collect())
