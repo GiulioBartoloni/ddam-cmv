@@ -7,7 +7,10 @@ def excluded_everywhere() -> F.Column:
 
 
 def u1(posts: DataFrame) -> DataFrame:
-    return posts.where(~excluded_everywhere()).select("post_id", "split", "post_text")
+    election = F.coalesce(F.lower(F.col("link_flair_text")).contains("election"), F.lit(False))
+    return posts.where(~excluded_everywhere()).select(
+        "post_id", "created_at", "year", "split", "title_only", election.alias("election_flair"), "post_text",
+    )
 
 
 def openness(posts: DataFrame) -> DataFrame:
