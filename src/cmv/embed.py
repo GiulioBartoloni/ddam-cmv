@@ -18,5 +18,6 @@ def embedding_pipeline() -> Pipeline:
 
 # Run the embedding pipeline and output results
 def embed_posts(posts: DataFrame) -> DataFrame:
-    out = embedding_pipeline().fit(posts).transform(posts)
+    # fit learns nothing here: every stage is pretrained or fixed, so the 2017 posts don't leak into the vectors
+    out =embedding_pipeline().fit(posts).transform(posts)
     return out.select("post_id", "split", F.try_element_at("vectors", F.lit(1)).alias("features"))

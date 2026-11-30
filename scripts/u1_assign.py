@@ -11,10 +11,12 @@ MODEL_DIR = "config/u1_model"
 
 
 def main():
+    # Parse arguments
     parser = argparse.ArgumentParser()
     parser.add_argument("--from-grid")
     args = parser.parse_args()
 
+    # If 'from-grid' is enabled, this is used to keep the model fixed
     if args.from_grid:
         source = data_path("u1", "grid_models", args.from_grid)
         if not os.path.isdir(source):
@@ -22,11 +24,13 @@ def main():
         shutil.rmtree(MODEL_DIR, ignore_errors=True)
         shutil.copytree(source, MODEL_DIR)
 
+    # Create Spark Context and read data
     spark = get_spark("u1_assign")
     emb = spark.read.parquet(data_path("parquet", "u1", "embeddings"))
     path = data_path("parquet", "u1", "post_cluster")
+    # Assign cluster numbers to the embeddings and write the file
     assign(emb, load_model(MODEL_DIR)).write.mode("overwrite").parquet(path)
-
+    # Check file write
     out = spark.read.parquet(path)
     print(f"rows: {out.count():,}, test: {out.where(F.col('split') == 'test').count():,}")
     sizes = out.groupBy("cluster").pivot("split", ["train", "test"]).count().orderBy("cluster").collect()

@@ -3,8 +3,8 @@ import pytest
 from pyspark.ml.linalg import Vectors
 from pyspark.sql import functions as F
 
-from cmv.clustering import (SEEDS, assign, centres, fit, load_model, random_partition, save_model, silhouette,
-                            stability, tfidf_kmeans)
+from cmv.clustering import (SEEDS, assign, centres, fit, load_model, pick, random_partition, rank, save_model,
+                            silhouette, stability, tfidf_kmeans)
 from helpers import values
 
 
@@ -69,3 +69,34 @@ def test_tfidf_kmeans_separates_groups_and_drops_empty(spark):
     out = values(tfidf_kmeans(spark.createDataFrame(rows, ["post_id", "post_text"]), 2, 1, min_df=2), "post_id", "cluster")
     assert "e0" not in out and "r0" not in out and len(out) == 10
     assert len({out[f"c{i}"] for i in range(5)}) == 1 and out["c0"] != out["m0"]
+
+
+def run(mean, low, high, stability):
+    return {"mean": mean, "min": low, "max": high, "stability": stability}
+
+
+def test_pick_clear_winner():
+    summary = {("kmeans", 25): run(0.10, 0.0995, 0.1005, 0.5), ("kmeans", 30): run(0.08, 0.0795, 0.0805, 0.9)}
+    assert pick(list(summary), summary) == ("kmeans", 25)
+
+
+def test_pick_tie_goes_to_stability():
+    summary = {("kmeans", 25): run(0.0810, 0.0800, 0.0820, 0.6), ("kmeans", 30): run(0.0805, 0.0800, 0.0810, 0.7)}
+    assert pick(list(summary), summary) == ("kmeans", 30)
+
+
+def test_pick_tie_same_stability_goes_to_smaller_k():
+    summary = {("kmeans", 35): run(0.08, 0.079, 0.081, 0.6), ("kmeans", 30): run(0.08, 0.079, 0.081, 0.6)}
+    assert pick(list(summary), summary) == ("kmeans", 30)
+
+
+def test_pick_full_tie_goes_to_kmeans():
+    summary = {("bisecting", 30): run(0.08, 0.08, 0.08, 0.6), ("kmeans", 30): run(0.08, 0.08, 0.08, 0.6)}
+    assert pick(list(summary), summary) == ("kmeans", 30)
+
+
+def test_rank_orders_by_repeated_pick():
+    summary = {("kmeans", 25): run(0.06, 0.059, 0.061, 0.5), ("kmeans", 30): run(0.10, 0.099, 0.101, 0.5),
+               ("kmeans", 35): run(0.08, 0.079, 0.081, 0.5)}
+    assert rank(list(summary), summary) == [("kmeans", 30), ("kmeans", 35), ("kmeans", 25)]
+

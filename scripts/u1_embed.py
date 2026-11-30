@@ -39,7 +39,7 @@ def main():
     # Create spark context and read posts for the unsupervised task
     spark = get_spark("u1_embed", sparknlp=True)
     posts = spark.read.parquet(data_path("parquet", "u1", "posts"))
-    blank = posts.where(F.coalesce(F.trim("post_text"), F.lit("")) == "").count()
+    blank = posts.where(F.coalesce(F.regexp_replace("post_text", r"\s", ""), F.lit("")) == "").count()
     if blank:
         raise SystemExit(f"{blank} posts have no text")
 
@@ -57,7 +57,11 @@ def main():
             print(f"{year}: already written, skipped")
             continue
         embed_and_write(posts.where(F.col("year") == year), path, str(year))
-    check(spark.read.parquet(data_path("parquet", "u1", "embeddings")), posts.count())
+    emb = spark.read.parquet(data_path("parquet", "u1", "embeddings"))
+    stale = posts.join(emb, "post_id", "left_anti").count() + emb.join(posts, "post_id", "left_anti").count()
+    if stale:
+        raise SystemExit(f"{stale:,} posts differ between u1/posts and the embeddings: delete data/parquet/u1/embeddings and rerun")
+    check(emb, posts.count())
 
 
 if __name__ == "__main__":

@@ -31,6 +31,8 @@ uv run --env-file .env python scripts/u1_baselines.py   # random partition, TF-I
 uv run --env-file .env python scripts/u1_group.py       # broad topics from config/u1_topics.csv
 ```
 
+`u1_embed.py` skips years already written. If you rerun the data pipeline after changing the cleaning, delete `data/parquet/u1/embeddings` first.
+
 The grid is needed only to redo the choice of model and for the baselines. To get our cluster numbers, run `u1_assign.py` without arguments after the embeddings: it uses the committed model in `config/u1_model/` (K-means, k = 35, seed 2). `u1_grid.py` prints the rule's first choice, seed 3 of the same k; its cluster sheet had two clusters of mostly title-only posts, so the rule's last step moved to the next seed by cost, seed 2. `u1_assign.py --from-grid RUN` replaces the committed model with a run from your own grid. A run of your own can number the clusters differently, even with the same k and seed, so `config/u1_topics.csv` no longer matches it; `git restore config/u1_model` brings ours back.
 
 | Output | Rows (full data) | Used by |

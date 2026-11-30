@@ -29,7 +29,7 @@ def save_model(model, path: str) -> None:
 def load_model(path: str) -> PipelineModel:
     return PipelineModel.load(path)
 
-
+# Assign cluster number to the embeddings
 def assign(emb: DataFrame, model: PipelineModel) -> DataFrame:
     return model.transform(emb).select("post_id", "split", F.col("prediction").alias("cluster"))
 
@@ -75,7 +75,7 @@ def run_grid(train: DataFrame, labels_dir: str, models_dir: str) -> list[dict]:
             "n_clusters": sum(1 for size in model.summary.clusterSizes if size > 0),
             "silhouette": silhouette(labels, "cluster"),
             "cost": model.summary.trainingCost,
-            "n_iter": model.summary.numIter,
+            "n_iter": model.summary.numIter if algorithm == "kmeans" else None,
             **election_check(labels),
         }
         print(row, flush=True)
@@ -90,6 +90,23 @@ def stability(spark: SparkSession, paths: list[str]) -> float:
         b = spark.read.parquet(q).withColumnRenamed("cluster", "b")
         scores.append(ari(contingency(a.join(b, "post_id"), "a", "b")))
     return sum(scores) / len(scores)
+
+
+# Choose one winner from a list of candidates
+def pick(candidates: list, summary: dict):
+    best = max(candidates, key=lambda c: summary[c]["mean"]) # find highest mean silhouette
+    tied = [c for c in candidates
+            if summary[best]["mean"] - summary[c]["mean"]
+            <= max(summary[best]["max"] - summary[best]["min"], summary[c]["max"] - summary[c]["min"])] # find eventual ties based on seed spread
+    return min(tied, key=lambda c: (-summary[c]["stability"], c[1], c[0] != "kmeans")) # break the tie, most stable first, then smaller k, then k-means over bisecting
+
+# Return ordered list based on performance defined in `pick()`
+def rank(candidates: list, summary: dict) -> list:
+    left, order = list(candidates), []
+    while left:
+        order.append(pick(left, summary))
+        left.remove(order[-1])
+    return order
 
 
 def random_partition(df: DataFrame, sizes: dict[int, int], seed: int) -> DataFrame:

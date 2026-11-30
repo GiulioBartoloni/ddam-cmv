@@ -6,6 +6,7 @@ from cmv.clustering import election_check, random_partition, silhouette, tfidf_k
 from cmv.config import data_path, get_spark
 from cmv.describe import ctfidf, top_words, word_counts
 from cmv.metrics import ari, contingency
+from cmv.quality import write_rows
 
 K = 35
 
@@ -17,7 +18,8 @@ def main():
     chosen = spark.read.parquet(data_path("parquet", "u1", "post_cluster")).where(F.col("split") == "train").select("post_id", "cluster")
     flags = posts.select("post_id", "year", "election_flair")
 
-    grid = [r for r in csv.DictReader(open(data_path("u1", "grid.csv"))) if r["algorithm"] == "bisecting" and int(r["k"]) == K]
+    with open(data_path("u1", "grid.csv")) as f:
+        grid = [r for r in csv.DictReader(f) if r["algorithm"] == "bisecting" and int(r["k"]) == K]
     other_run = f"bisecting_k{K}_s{min(grid, key=lambda r: float(r['cost']))['seed']}"
     sizes = {r.cluster: r["count"] for r in chosen.groupBy("cluster").count().collect()}
     tfidf = tfidf_kmeans(posts.select("post_id", "post_text"), K, 1).cache()
@@ -43,10 +45,7 @@ def main():
         })
         print(rows[-1], "(silhouette in TF-IDF space)" if name == "tfidf" else "")
 
-    with open(data_path("u1", "baselines.csv"), "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
+    write_rows(data_path("u1", "baselines.csv"), list(rows[0]), [list(r.values()) for r in rows])
 
     counts, vocab = word_counts(posts.select("post_id", "post_text"), partitions["tfidf"])
     sizes_tfidf = {r.cluster: r["count"] for r in partitions["tfidf"].groupBy("cluster").count().collect()}

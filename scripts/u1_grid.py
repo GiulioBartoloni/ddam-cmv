@@ -1,21 +1,14 @@
-import csv
 import os
 
 import matplotlib.pyplot as plt
 import numpy as np
 from pyspark.sql import functions as F
 
-from cmv.clustering import ALGORITHMS, KS, SEEDS, run_grid, stability
+from cmv.clustering import ALGORITHMS, KS, SEEDS, pick, rank, run_grid, stability
 from cmv.config import data_path, get_spark
+from cmv.quality import write_rows
 
 RULE_KS = [25, 30, 35, 40] # defined as the best Ks to keep
-
-# Write a csv file from given lines
-def write_csv(rows: list[dict], path: str) -> None:
-    with open(path, "w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
-        writer.writeheader()
-        writer.writerows(rows)
 
 # Summarise results across seeds
 def summarise(results: list[dict], stab: dict) -> dict:
@@ -29,23 +22,6 @@ def summarise(results: list[dict], stab: dict) -> dict:
                 "cost": np.mean([r["cost"] for r in runs]), "stability": stab[algorithm, k],
             }
     return out
-
-# Choose one winner from a list of candidates
-def pick(candidates: list, summary: dict):
-    best = max(candidates, key=lambda c: summary[c]["mean"]) # find highest mean silhouette
-    tied = [c for c in candidates
-            if summary[best]["mean"] - summary[c]["mean"]
-            <= max(summary[best]["max"] - summary[best]["min"], summary[c]["max"] - summary[c]["min"])] # find eventual ties based on seed spread
-    return min(tied, key=lambda c: (-summary[c]["stability"], c[1], c[0] != "kmeans")) # break the tie, most stable first, then smaller k, then k-means over bisecting
-
-# Return ordered list based on performance defined in `pick()`
-def rank(candidates: list, summary: dict) -> list:
-    left, order = list(candidates), []
-    while left:
-        order.append(pick(left, summary))
-        left.remove(order[-1])
-    return order
-
 
 def plot(summary: dict, path: str) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
@@ -77,12 +53,12 @@ def main():
     # Run the grid
     labels_dir, out = data_path("u1", "grid_labels"), data_path("u1")
     results = run_grid(train, labels_dir, data_path("u1", "grid_models"))
-    write_csv(results, os.path.join(out, "grid.csv"))
+    write_rows(os.path.join(out, "grid.csv"), list(results[0]), [list(r.values()) for r in results])
 
     # Run stability check across the different seeds
     stab = {(a, k): stability(spark, [os.path.join(labels_dir, f"{a}_k{k}_s{s}") for s in SEEDS])
             for a in ALGORITHMS for k in KS}
-    write_csv([{"algorithm": a, "k": k, "stability": v} for (a, k), v in stab.items()], os.path.join(out, "stability.csv"))
+    write_rows(os.path.join(out, "stability.csv"), ["algorithm", "k", "stability"], [(a, k, v) for (a, k), v in stab.items()])
 
     # Print summary table and graph
     summary = summarise(results, stab)
