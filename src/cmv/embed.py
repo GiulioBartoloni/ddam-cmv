@@ -7,7 +7,7 @@ from sparknlp.base import DocumentAssembler, EmbeddingsFinisher
 MODEL = "bge_small_en_v1.5"
 MAX_TOKENS = 512
 
-
+# Define the pipeline using the SparkNLP library
 def embedding_pipeline() -> Pipeline:
     return Pipeline(stages=[
         DocumentAssembler().setInputCol("post_text").setOutputCol("document"),
@@ -16,7 +16,7 @@ def embedding_pipeline() -> Pipeline:
         EmbeddingsFinisher().setInputCols(["bge"]).setOutputCols(["vectors"]).setOutputAsVector(True),
     ])
 
-
+# Run the embedding pipeline and output results
 def embed_posts(posts: DataFrame) -> DataFrame:
     out = embedding_pipeline().fit(posts).transform(posts)
     return out.select("post_id", "split", F.try_element_at("vectors", F.lit(1)).alias("features"))

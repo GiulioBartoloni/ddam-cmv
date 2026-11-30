@@ -61,10 +61,13 @@ def election_check(labels: DataFrame) -> dict:
 
 def run_grid(train: DataFrame, labels_dir: str, models_dir: str) -> list[dict]:
     results = []
+    # Run the whole grid (n_algorighms(2) * n_k(7) * n_seeds(3))
     for algorithm, k, seed in itertools.product(ALGORITHMS, KS, SEEDS):
         name = f"{algorithm}_k{k}_s{seed}"
+        # Train and save the model with selected params
         model = fit(train, algorithm, k, seed)
         save_model(model, os.path.join(models_dir, name))
+        # Extract labels and append to result array
         labels = model.transform(train).withColumnRenamed("prediction", "cluster")
         labels.select("post_id", "cluster").write.mode("overwrite").parquet(os.path.join(labels_dir, name))
         row = {

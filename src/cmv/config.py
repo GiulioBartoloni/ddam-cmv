@@ -23,13 +23,13 @@ def spark_conf(env: Mapping[str, str], sparknlp: bool = False) -> dict[str, str]
         })
     return conf
 
-
+# Used for all writes and reads, it builds the file path under the project data folder
 def data_path(*parts: str, env: Mapping[str, str] | None = None) -> str:
     if env is None:
         env = os.environ
     return os.path.join(env.get("CMV_DATA_DIR", "data"), *parts)
 
-
+# Builds the SparkSession every script uses
 def get_spark(app_name: str, sparknlp: bool = False) -> SparkSession:
     os.environ["PYSPARK_PYTHON"] = sys.executable
     builder = SparkSession.builder.appName(app_name)
