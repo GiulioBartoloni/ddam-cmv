@@ -1,3 +1,5 @@
+import os
+
 from pyspark.sql import functions as F
 
 from cmv.clustering import centres, load_model
@@ -33,6 +35,7 @@ def main():
             *[f"- near centre: {titles[pid]}" for pid in nearest[c]],
             "",
         ]
+    os.makedirs(data_path("u1"), exist_ok=True)
     with open(data_path("u1", "cluster_sheet.md"), "w") as f:
         f.write("\n".join(lines))
     print(f"wrote {len(profiles)} clusters, {sum(p['flag_title_only'] or p['flag_year'] for p in profiles)} flagged")

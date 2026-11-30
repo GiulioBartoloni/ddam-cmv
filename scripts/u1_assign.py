@@ -1,4 +1,5 @@
 import argparse
+import os
 import shutil
 
 from pyspark.sql import functions as F
@@ -15,8 +16,11 @@ def main():
     args = parser.parse_args()
 
     if args.from_grid:
+        source = data_path("u1", "grid_models", args.from_grid)
+        if not os.path.isdir(source):
+            raise SystemExit(f"no grid run at {source}")
         shutil.rmtree(MODEL_DIR, ignore_errors=True)
-        shutil.copytree(data_path("u1", "grid_models", args.from_grid), MODEL_DIR)
+        shutil.copytree(source, MODEL_DIR)
 
     spark = get_spark("u1_assign")
     emb = spark.read.parquet(data_path("parquet", "u1", "embeddings"))

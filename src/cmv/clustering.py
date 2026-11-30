@@ -50,7 +50,7 @@ def election_check(labels: DataFrame) -> dict:
     ).collect()
     total_election = sum(r.election for r in rows)
     total_2016 = sum(r.n_2016 for r in rows)
-    first, second = sorted(rows, key=lambda r: r.election, reverse=True)[:2]
+    first, second = sorted(rows, key=lambda r: (r.election, r.n_2016), reverse=True)[:2]
     top1 = first.election / total_election
     return {
         "top1": top1,

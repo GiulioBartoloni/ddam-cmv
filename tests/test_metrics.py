@@ -24,3 +24,12 @@ def test_election_check(spark):
     got = election_check(spark.createDataFrame(rows, ["cluster", "election_flair", "year"]))
     assert got["top1"] == pytest.approx(0.6) and got["top2"] == pytest.approx(0.8)
     assert got["lift1"] == pytest.approx(0.6 / (20 / 100))
+
+
+@pytest.mark.parametrize("small_first", [False, True])
+def test_election_check_tie_goes_to_lower_lift(spark, small_first):
+    big = [(3, True, 2016)] * 5 + [(3, False, 2016)] * 85
+    small = [(5, True, 2016)] * 5 + [(5, False, 2016)] * 5
+    rows = small + big if small_first else big + small
+    got = election_check(spark.createDataFrame(rows, ["cluster", "election_flair", "year"]))
+    assert got["lift1"] == pytest.approx(0.5 / (90 / 100))

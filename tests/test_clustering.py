@@ -65,7 +65,7 @@ def test_random_partition_sizes_and_seed(spark):
 
 def test_tfidf_kmeans_separates_groups_and_drops_empty(spark):
     rows = [(f"c{i}", "cats kittens purring whiskers") for i in range(5)] + \
-           [(f"m{i}", "markets stocks bonds inflation") for i in range(5)] + [("e0", "it is the")]
-    out = values(tfidf_kmeans(spark.createDataFrame(rows, ["post_id", "post_text"]), 2, 1, min_df=1), "post_id", "cluster")
-    assert "e0" not in out and len(out) == 10
+           [(f"m{i}", "markets stocks bonds inflation") for i in range(5)] + [("e0", "it is the"), ("r0", "zebra giraffe")]
+    out = values(tfidf_kmeans(spark.createDataFrame(rows, ["post_id", "post_text"]), 2, 1, min_df=2), "post_id", "cluster")
+    assert "e0" not in out and "r0" not in out and len(out) == 10
     assert len({out[f"c{i}"] for i in range(5)}) == 1 and out["c0"] != out["m0"]
