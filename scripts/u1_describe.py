@@ -8,10 +8,12 @@ from cmv.describe import YEARS, ctfidf, nearest_posts, shape_profiles, top_words
 
 
 def main():
+    # Create Spark Context and read all required data
     spark = get_spark("u1_describe")
     labels = spark.read.parquet(data_path("parquet", "u1", "post_cluster"))
     posts = spark.read.parquet(data_path("parquet", "u1", "posts"))
     emb = spark.read.parquet(data_path("parquet", "u1", "embeddings"))
+    # Split train labels and texts
     train_labels = labels.where(F.col("split") == "train").select("post_id", "cluster")
     train_texts = posts.where(F.col("split") == "train").select("post_id", "post_text")
 

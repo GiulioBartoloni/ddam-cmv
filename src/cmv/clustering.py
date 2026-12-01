@@ -17,11 +17,11 @@ ALGORITHMS = {"kmeans": KMeans, "bisecting": BisectingKMeans}
 KS = [15, 20, 25, 30, 35, 40, 50]
 SEEDS = [1, 2, 3]
 
-
+# Train a clustering model for one grif setting and return the trained model
 def fit(train: DataFrame, algorithm: str, k: int, seed: int):
     return ALGORITHMS[algorithm](k=k, seed=seed, maxIter=50, distanceMeasure="cosine").fit(train)
 
-
+# Save a pretrained clustering model to disk
 def save_model(model, path: str) -> None:
     PipelineModel([model]).write().overwrite().save(path)
 
@@ -38,27 +38,28 @@ def centres(model: PipelineModel) -> np.ndarray:
     c = np.array(model.stages[0].clusterCenters())
     return c / np.linalg.norm(c, axis=1, keepdims=True)
 
-
+# Scores how well separated clusters are (-1,1)
 def silhouette(predictions: DataFrame, prediction_col: str = "prediction") -> float:
     return ClusteringEvaluator(predictionCol=prediction_col, distanceMeasure="cosine").evaluate(predictions)
 
-
+# We check if the clustering gather the 2016 US election (flaired by moderators) posts into one or more clusters
 def election_check(labels: DataFrame) -> dict:
+    # Per cluster: count election posts and 2016 posts
     rows = labels.groupBy("cluster").agg(
         F.sum(F.col("election_flair").cast("int")).alias("election"),
         F.sum((F.col("year") == 2016).cast("int")).alias("n_2016"),
     ).collect()
     total_election = sum(r.election for r in rows)
     total_2016 = sum(r.n_2016 for r in rows)
-    first, second = sorted(rows, key=lambda r: (r.election, r.n_2016), reverse=True)[:2]
-    top1 = first.election / total_election
+    first, second = sorted(rows, key=lambda r: (r.election, r.n_2016), reverse=True)[:2] # the two clusters with most election posts
+    top1 = first.election / total_election # share of election posts in the top cluster
     return {
         "top1": top1,
-        "top2": (first.election + second.election) / total_election,
-        "lift1": top1 / (first.n_2016 / total_2016),
+        "top2": (first.election + second.election) / total_election, # share in the top two clusters
+        "lift1": top1 / (first.n_2016 / total_2016), # top1 over that cluster's share of 2016 posts
     }
 
-
+# Run all trainings
 def run_grid(train: DataFrame, labels_dir: str, models_dir: str) -> list[dict]:
     results = []
     # Run the whole grid (n_algorighms(2) * n_k(7) * n_seeds(3))

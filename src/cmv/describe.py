@@ -9,21 +9,21 @@ from pyspark.sql import functions as F
 
 YEARS = [2013, 2014, 2015, 2016]
 
-
+# Tokenize text and remove stopwords
 def tokenize(texts: DataFrame) -> DataFrame:
     tokens = RegexTokenizer(inputCol="post_text", outputCol="tokens", pattern="[a-zA-Z]{3,}", gaps=False).transform(texts)
     return StopWordsRemover(inputCol="tokens", outputCol="words").transform(tokens)
 
-
+# Count how often each word appears in each cluster
 def word_counts(texts: DataFrame, labels: DataFrame, min_df: int = 20) -> tuple[np.ndarray, list[str]]:
-    words = tokenize(texts)
-    vectorizer = CountVectorizer(inputCol="words", outputCol="counts", minDF=min_df).fit(words)
+    words = tokenize(texts) #tokenize texts
+    vectorizer = CountVectorizer(inputCol="words", outputCol="counts", minDF=min_df).fit(words) #collect every word that appears in at least 20 posts
     sums = (vectorizer.transform(words).join(labels, "post_id")
-            .groupBy("cluster").agg(Summarizer.sum(F.col("counts")).alias("total")).collect())
+            .groupBy("cluster").agg(Summarizer.sum(F.col("counts")).alias("total")).collect()) #count and add up per cluster
     counts = np.zeros((max(r.cluster for r in sums) + 1, len(vectorizer.vocabulary)))
     for r in sums:
         counts[r.cluster] = r.total.toArray()
-    return counts, vectorizer.vocabulary
+    return counts, vectorizer.vocabulary #return a matrix with one cluster per row, cols are the words
 
 
 def ctfidf(counts: np.ndarray) -> np.ndarray:
@@ -31,7 +31,7 @@ def ctfidf(counts: np.ndarray) -> np.ndarray:
     idf = np.log(1 + counts.sum(axis=1).mean() / counts.sum(axis=0))
     return tf * idf
 
-
+# For each cluster, return the n words with the highest weight
 def top_words(weights: np.ndarray, vocab: list[str], n: int = 8) -> list[list[str]]:
     return [[vocab[j] for j in np.argsort(-row)[:n]] for row in weights]
 

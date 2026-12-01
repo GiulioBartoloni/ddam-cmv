@@ -23,6 +23,7 @@ def summarise(results: list[dict], stab: dict) -> dict:
             }
     return out
 
+# Plot summary graph
 def plot(summary: dict, path: str) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(13, 3.8))
     for algorithm in ALGORITHMS:
@@ -46,6 +47,7 @@ def main():
     # Create Spark Context and read required data
     spark = get_spark("u1_grid")
     emb = spark.read.parquet(data_path("parquet", "u1", "embeddings"))
+    # Posts are read, split across train and test and joined with election flair
     flags = spark.read.parquet(data_path("parquet", "u1", "posts")).select("post_id", "election_flair")
     train = emb.where(F.col("split") == "train").join(flags, "post_id").cache()
     print(f"training posts: {train.count():,}")

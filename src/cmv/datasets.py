@@ -2,10 +2,12 @@ from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
 
+# use created flags to exclude removed posts, announcements, duplicates and those with no usable text
 def excluded_everywhere() -> F.Column:
     return F.col("removed") | F.col("announcement") | F.col("duplicate_of").isNotNull() | F.col("no_usable_text")
 
 
+# Select posts needed for the unsupervised task
 def u1(posts: DataFrame) -> DataFrame:
     election = F.coalesce(F.lower(F.col("link_flair_text")).contains("election"), F.lit(False))
     return posts.where(~excluded_everywhere()).select(
