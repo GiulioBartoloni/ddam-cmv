@@ -69,23 +69,30 @@ def main():
     # Tag posts with event, period and group, then compute the point estimates and the bootstrap intervals
     tagged = tag_posts(posts.select("post_id", "day", "cluster"), events).join(posts.drop("day", "cluster"), "post_id").cache()
     per_event = estimates(group_stats(tagged))
-    per_topic = pooled(per_event)
     rows = (tagged.orderBy("cluster", "event", "post_id")
             .select("post_id", "cluster", "event", "in_topic", "period", "op_delta", "n_comments", "n_rule2").collect())
-    ci_event, ci_topic = bootstrap(rows)
+    ci_event, ci_all = bootstrap(rows)
+
+    # Step 1: did activity change? An event spikes if its attention interval is entirely above 1.
+    # Step 2: when it did, did the discussion change? The main per-topic results use the spiking events only;
+    # the same results over all events are the robustness check.
+    spikes = {(e["cluster"], e["event"]) for e in per_event if ci_event[e["cluster"], e["event"], "attention"][0] > 1}
+    per_topic = pooled([e for e in per_event if (e["cluster"], e["event"]) in spikes])
+    _, ci_topic = bootstrap([r for r in rows if (r.cluster, r.event) in spikes])
 
     # Write the two tables
     out = data_path("q2")
     dates = {(e["cluster"], e["event"]): e["date"] for e in events}
     header = [f"{m}{s}" for m in MEASURES for s in ("", "_lo", "_hi")]
     baselines = [f"{m}_calm" for m in RATES]
-    write_rows(os.path.join(out, "per_event.csv"), ["cluster", "topic", "event", "date", *header, *baselines, "posts_wave", "known_wave", "comments_wave"],
-               [[e["cluster"], names[e["cluster"]], e["event"], dates[e["cluster"], e["event"]],
+    write_rows(os.path.join(out, "per_event.csv"), ["cluster", "topic", "event", "date", "spike", *header, *baselines, "posts_wave", "known_wave", "comments_wave"],
+               [[e["cluster"], names[e["cluster"]], e["event"], dates[e["cluster"], e["event"]], (e["cluster"], e["event"]) in spikes,
                  *with_intervals(e, ci_event, (e["cluster"], e["event"])), *[e[b] for b in baselines],
                  e["posts_wave"], e["known_wave"], e["comments_wave"]] for e in per_event])
-    write_rows(os.path.join(out, "per_topic.csv"), ["cluster", "topic", "events", *header, *baselines],
-               [[p["cluster"], names.get(p["cluster"], "All topics"), p["events"], *with_intervals(p, ci_topic, (p["cluster"],)),
-                 *[p[b] for b in baselines]] for p in per_topic])
+    for name, topics, ci in [("per_topic.csv", per_topic, ci_topic), ("per_topic_all_events.csv", pooled(per_event), ci_all)]:
+        write_rows(os.path.join(out, name), ["cluster", "topic", "events", *header, *baselines],
+                   [[p["cluster"], names.get(p["cluster"], "All topics"), p["events"], *with_intervals(p, ci, (p["cluster"],)),
+                     *[p[b] for b in baselines]] for p in topics])
 
     # Weekly topic posts from 8 weeks before to 8 weeks after each event (counts, for the attention figure)
     ev = spark.createDataFrame([(e["cluster"], e["event"], e["date"]) for e in events], "cluster int, event string, date date")
@@ -95,7 +102,7 @@ def main():
     plot_weekly(weekly, names, dates, posts.agg(F.max("day")).first()[0], os.path.join(out, "weekly.png"))
     plot_topics(per_topic, ci_topic, names, os.path.join(out, "topics.png"))
 
-    print(f"tagged rows: {len(rows):,}, events: {len(per_event)}")
+    print(f"tagged rows: {len(rows):,}, events: {len(per_event)}, spiking events: {len(spikes)}")
     for p in per_topic:
         c = p["cluster"]
         print(f"{names.get(c, 'All topics')}: " + "  ".join(f"{m} {p[m]:+.3f} [{ci_topic[c, m][0]:+.3f}, {ci_topic[c, m][1]:+.3f}]" for m in MEASURES)
