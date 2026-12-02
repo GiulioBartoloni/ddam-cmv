@@ -28,3 +28,46 @@ def tag_posts(posts: DataFrame, events: list[dict], wave_days: int = 14, margin_
             .withColumn("period", F.when(offset.between(0, wave_days - 1), "wave").when(calm, "calm"))
             .where(F.col("period").isNotNull())
             .select("post_id", "event", F.col("event_cluster").alias("cluster"), "period", in_topic.alias("in_topic")))
+
+
+def group_stats(tagged: DataFrame) -> dict:
+    rows = tagged.groupBy("cluster", "event", "in_topic", "period").agg(
+        F.count("*").alias("posts"), F.count("op_delta").alias("known"),
+        F.coalesce(F.sum(F.col("op_delta").cast("int")), F.lit(0)).alias("deltas"),
+        F.sum("n_comments").alias("comments"), F.sum("n_rule2").alias("removals"),
+    ).collect()
+    return {(r.cluster, r.event, r.in_topic, r.period): {k: r[k] for k in ("posts", "known", "deltas", "comments", "removals")}
+            for r in rows}
+
+
+def did(g: dict, num: str, den: str, scale: float = 1.0):
+    rates = {k: scale * v[num] / v[den] if v and v[den] else None for k, v in g.items()}
+    if None in rates.values():
+        return None
+    return (rates[True, "wave"] - rates[True, "calm"]) - (rates[False, "wave"] - rates[False, "calm"])
+
+
+def estimates(stats: dict) -> list[dict]:
+    out = []
+    for cluster, event in sorted({k[:2] for k in stats}):
+        g = {(t, p): stats.get((cluster, event, t, p)) for t in (True, False) for p in ("wave", "calm")}
+        share = {p: g[True, p]["posts"] / g[False, p]["posts"] if g[True, p] and g[False, p] else None for p in ("wave", "calm")}
+        tw = g[True, "wave"] or {"known": 0, "comments": 0}
+        out.append({"cluster": cluster, "event": event,
+                    "attention": share["wave"] / share["calm"] if share["wave"] is not None and share["calm"] else None,
+                    "openness": did(g, "deltas", "known"), "hostility": did(g, "removals", "comments", 100.0),
+                    "known_wave": tw["known"], "comments_wave": tw["comments"]})
+    return out
+
+
+def pooled(per_event: list[dict]) -> list[dict]:
+    out = []
+    for c in sorted({e["cluster"] for e in per_event}):
+        evs = [e for e in per_event if e["cluster"] == c]
+        row = {"cluster": c, "events": len(evs)}
+        for measure, weight in [("attention", None), ("openness", "known_wave"), ("hostility", "comments_wave")]:
+            xs = [(e[measure], 1 if weight is None else e[weight]) for e in evs if e[measure] is not None]
+            total = sum(w for _, w in xs)
+            row[measure] = sum(x * w for x, w in xs) / total if total else None
+        out.append(row)
+    return out
