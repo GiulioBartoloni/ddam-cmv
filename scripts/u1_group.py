@@ -2,6 +2,7 @@ from pyspark.sql import functions as F
 
 from cmv.config import data_path, get_spark
 from cmv.describe import apply_grouping, read_topics
+from cmv.quality import write_rows
 
 
 def main():
@@ -16,6 +17,10 @@ def main():
     print(f"rows: {out.count():,}, broad topics: {len(rows)}")
     for r in rows:
         print(f"{r.broad_topic:32} train {r.train or 0:6,}  test {r.test or 0:5,}")
+
+    # Post-level map in the repo, so teammates can join on post_id without running U1
+    write_rows("config/u1_post_topic.csv", ["post_id", "split", "cluster", "broad_topic"],
+               [(r.post_id, r.split, r.cluster, r.broad_topic) for r in out.orderBy("post_id").collect()])
 
 
 if __name__ == "__main__":

@@ -44,6 +44,7 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/embeddings` | 50,585 | topic clustering |
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
+| `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
 
 ## Tests
 `uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`). The two Spark NLP tests are skipped by default; run them on their own with `uv run --env-file .env pytest -m sparknlp`.
