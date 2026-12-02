@@ -6,7 +6,10 @@ import numpy as np
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-MEASURES = ("attention", "openness", "hostility")
+# Each measure with its rate (numerator, denominator, scale) and the topic-wave count that weights it when averaging events
+MEASURES = ("attention", "openness", "hostility", "engagement")
+RATES = {"openness": ("deltas", "known", 1.0), "hostility": ("removals", "comments", 100.0), "engagement": ("comments", "posts", 1.0)}
+WEIGHTS = {"attention": None, "openness": "known", "hostility": "comments", "engagement": "posts"}
 
 
 def read_events(path: str) -> list[dict]:
@@ -44,8 +47,12 @@ def group_stats(tagged: DataFrame) -> dict:
             for r in rows}
 
 
+def rate(v: dict, num: str, den: str, scale: float = 1.0):
+    return scale * v[num] / v[den] if v and v[den] else None
+
+
 def did(g: dict, num: str, den: str, scale: float = 1.0):
-    rates = {k: scale * v[num] / v[den] if v and v[den] else None for k, v in g.items()}
+    rates = {k: rate(v, num, den, scale) for k, v in g.items()}
     if None in rates.values():
         return None
     return (rates[True, "wave"] - rates[True, "calm"]) - (rates[False, "wave"] - rates[False, "calm"])
@@ -56,23 +63,26 @@ def estimates(stats: dict) -> list[dict]:
     for cluster, event in sorted({k[:2] for k in stats}):
         g = {(t, p): stats.get((cluster, event, t, p)) for t in (True, False) for p in ("wave", "calm")}
         share = {p: g[True, p]["posts"] / g[False, p]["posts"] if g[True, p] and g[False, p] else None for p in ("wave", "calm")}
-        tw = g[True, "wave"] or {"known": 0, "comments": 0}
-        out.append({"cluster": cluster, "event": event,
-                    "attention": share["wave"] / share["calm"] if share["wave"] is not None and share["calm"] else None,
-                    "openness": did(g, "deltas", "known"), "hostility": did(g, "removals", "comments", 100.0),
-                    "known_wave": tw["known"], "comments_wave": tw["comments"]})
+        tw = g[True, "wave"] or {"posts": 0, "known": 0, "comments": 0}
+        e = {"cluster": cluster, "event": event,
+             "attention": share["wave"] / share["calm"] if share["wave"] is not None and share["calm"] else None}
+        for m, args in RATES.items():
+            e[m], e[f"{m}_calm"] = did(g, *args), rate(g[True, "calm"], *args)  # the estimate and the topic's calm baseline
+        out.append(e | {f"{w}_wave": tw[w] for w in ("posts", "known", "comments")})
     return out
 
 
 def pooled(per_event: list[dict]) -> list[dict]:
     out = []
-    for c in sorted({e["cluster"] for e in per_event}):
-        evs = [e for e in per_event if e["cluster"] == c]
+    # One row per topic, then one row "all" over every event
+    for c in [*sorted({e["cluster"] for e in per_event}), "all"]:
+        evs = [e for e in per_event if c in ("all", e["cluster"])]
         row = {"cluster": c, "events": len(evs)}
-        for measure, weight in [("attention", None), ("openness", "known_wave"), ("hostility", "comments_wave")]:
-            xs = [(e[measure], 1 if weight is None else e[weight]) for e in evs if e[measure] is not None]
+        for key in [*MEASURES, *(f"{m}_calm" for m in RATES)]:
+            weight = WEIGHTS[key.removesuffix("_calm")]
+            xs = [(e[key], 1 if weight is None else e[f"{weight}_wave"]) for e in evs if e[key] is not None]
             total = sum(w for _, w in xs)
-            row[measure] = sum(x * w for x, w in xs) / total if total else None
+            row[key] = sum(x * w for x, w in xs) / total if total else None
         out.append(row)
     return out
 

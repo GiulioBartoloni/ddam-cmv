@@ -70,7 +70,9 @@ def test_estimates_hand_computed():
     assert e["attention"] == pytest.approx((10 / 100) / (20 / 400))         # topic share of posts doubles
     assert e["openness"] == pytest.approx((0.2 - 0.25) - (0.3 - 0.2))       # -0.15
     assert e["hostility"] == pytest.approx((6 - 2) - (3 - 1))               # +2 removals per 100 comments
-    assert (e["known_wave"], e["comments_wave"]) == (10, 100)
+    assert e["engagement"] == pytest.approx((10 - 5) - (1 - 0.25))          # comments per post
+    assert (e["openness_calm"], e["hostility_calm"], e["engagement_calm"]) == pytest.approx((0.25, 2, 5))
+    assert (e["known_wave"], e["comments_wave"], e["posts_wave"]) == (10, 100, 10)
 
 
 def test_estimates_empty_group_gives_none():
@@ -80,15 +82,19 @@ def test_estimates_empty_group_gives_none():
     assert e["openness"] is None and e["hostility"] == pytest.approx(8)
 
 
-def test_pooled_weights_and_skips_none():
-    per_event = [
-        {"cluster": 1, "event": "A", "attention": 2.0, "openness": -0.1, "hostility": None, "known_wave": 1, "comments_wave": 9},
-        {"cluster": 1, "event": "B", "attention": 4.0, "openness": 0.1, "hostility": 2.0, "known_wave": 3, "comments_wave": 5},
-    ]
-    [p] = pooled(per_event)
-    assert p["openness"] == pytest.approx((-0.1 * 1 + 0.1 * 3) / 4)
-    assert p["hostility"] == pytest.approx(2.0)
-    assert p["attention"] == pytest.approx(3.0)
+def event(cluster, attention, openness, known, base):
+    return {"cluster": cluster, "event": "x", "attention": attention, "openness": openness, "openness_calm": base,
+            "hostility": None, "hostility_calm": None, "engagement": 1.0, "engagement_calm": 2.0,
+            "known_wave": known, "comments_wave": 5, "posts_wave": 4}
+
+
+def test_pooled_weights_skips_none_and_adds_overall():
+    rows = {p["cluster"]: p for p in pooled([event(1, 2.0, -0.1, 1, 0.2), event(1, 4.0, None, 2, 0.3), event(2, 6.0, 0.1, 3, 0.4)])}
+    assert rows[1]["openness"] == pytest.approx(-0.1) and rows[1]["attention"] == pytest.approx(3.0)
+    assert rows[1]["hostility"] is None
+    assert rows["all"]["events"] == 3
+    assert rows["all"]["openness"] == pytest.approx((-0.1 * 1 + 0.1 * 3) / 4)
+    assert rows["all"]["openness_calm"] == pytest.approx((0.2 * 1 + 0.3 * 2 + 0.4 * 3) / 6)
 
 
 def boot_rows(varied: bool) -> list[tuple]:
@@ -110,6 +116,7 @@ def test_bootstrap_identical_posts_give_zero_width():
     # Every post has a delta, 10 comments and 1 removal: the rates can't move, only the group sizes can.
     per_event, per_topic = bootstrap(boot_rows(False), n=50, seed=1)
     assert per_event[1, "A", "openness"] == pytest.approx((0, 0)) and per_topic[1, "hostility"] == pytest.approx((0, 0))
+    assert per_topic["all", "engagement"] == pytest.approx((0, 0))
     lo, hi = per_event[1, "A", "attention"]
     assert lo < 1 < hi
 
@@ -122,6 +129,6 @@ def test_bootstrap_interval_contains_point_and_has_width():
         g["posts"] += 1; g["known"] += delta is not None; g["deltas"] += bool(delta); g["comments"] += comments; g["removals"] += removals
     point = estimates(stats)[0]
     per_event, _ = bootstrap(rows, n=300, seed=1)
-    for m in ("attention", "openness", "hostility"):
+    for m in ("attention", "openness", "hostility", "engagement"):
         lo, hi = per_event[1, "A", m]
         assert lo < hi and lo <= point[m] <= hi

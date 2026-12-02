@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 
 from cmv.config import data_path, get_spark
 from cmv.describe import read_topics
-from cmv.events import MEASURES, bootstrap, estimates, group_stats, pooled, read_events, tag_posts
+from cmv.events import MEASURES, RATES, bootstrap, estimates, group_stats, pooled, read_events, tag_posts
 from cmv.quality import write_rows
 
 WEEKS = 8
@@ -42,8 +42,8 @@ def plot_weekly(weekly: list, names: dict, dates: dict, last, path: str) -> None
 
 def plot_topics(per_topic: list, ci: dict, names: dict, path: str) -> None:
     titles = {"attention": "Attention (topic share, wave / calm)", "openness": "Openness (delta rate, DiD)",
-              "hostility": "Hostility (Rule-2 per 100 comments, DiD)"}
-    fig, axes = plt.subplots(1, 3, figsize=(13, 3.6), sharey=True)
+              "hostility": "Hostility (Rule-2 per 100 comments, DiD)", "engagement": "Engagement (comments per post, DiD)"}
+    fig, axes = plt.subplots(1, 4, figsize=(16, 4), sharey=True)
     for ax, m in zip(axes, MEASURES):
         for i, p in enumerate(per_topic):
             lo, hi = ci[p["cluster"], m]
@@ -51,7 +51,7 @@ def plot_topics(per_topic: list, ci: dict, names: dict, path: str) -> None:
             ax.plot(p[m], i, "o", color="0.1", ms=5)
         ax.axvline(1 if m == "attention" else 0, color="0.6", lw=0.8)
         ax.set_title(titles[m], fontsize=10)
-    axes[0].set_yticks(range(len(per_topic)), [names[p["cluster"]] for p in per_topic])
+    axes[0].set_yticks(range(len(per_topic)), [names.get(p["cluster"], "All topics") for p in per_topic])
     fig.tight_layout()
     fig.savefig(path, dpi=150)
 
@@ -78,11 +78,14 @@ def main():
     out = data_path("q2")
     dates = {(e["cluster"], e["event"]): e["date"] for e in events}
     header = [f"{m}{s}" for m in MEASURES for s in ("", "_lo", "_hi")]
-    write_rows(os.path.join(out, "per_event.csv"), ["cluster", "topic", "event", "date", *header, "known_wave", "comments_wave"],
+    baselines = [f"{m}_calm" for m in RATES]
+    write_rows(os.path.join(out, "per_event.csv"), ["cluster", "topic", "event", "date", *header, *baselines, "posts_wave", "known_wave", "comments_wave"],
                [[e["cluster"], names[e["cluster"]], e["event"], dates[e["cluster"], e["event"]],
-                 *with_intervals(e, ci_event, (e["cluster"], e["event"])), e["known_wave"], e["comments_wave"]] for e in per_event])
-    write_rows(os.path.join(out, "per_topic.csv"), ["cluster", "topic", "events", *header],
-               [[p["cluster"], names[p["cluster"]], p["events"], *with_intervals(p, ci_topic, (p["cluster"],))] for p in per_topic])
+                 *with_intervals(e, ci_event, (e["cluster"], e["event"])), *[e[b] for b in baselines],
+                 e["posts_wave"], e["known_wave"], e["comments_wave"]] for e in per_event])
+    write_rows(os.path.join(out, "per_topic.csv"), ["cluster", "topic", "events", *header, *baselines],
+               [[p["cluster"], names.get(p["cluster"], "All topics"), p["events"], *with_intervals(p, ci_topic, (p["cluster"],)),
+                 *[p[b] for b in baselines]] for p in per_topic])
 
     # Weekly topic posts from 8 weeks before to 8 weeks after each event (counts, for the attention figure)
     ev = spark.createDataFrame([(e["cluster"], e["event"], e["date"]) for e in events], "cluster int, event string, date date")
@@ -95,7 +98,8 @@ def main():
     print(f"tagged rows: {len(rows):,}, events: {len(per_event)}")
     for p in per_topic:
         c = p["cluster"]
-        print(f"{names[c]:28} " + "  ".join(f"{m} {p[m]:+.3f} [{ci_topic[c, m][0]:+.3f}, {ci_topic[c, m][1]:+.3f}]" for m in MEASURES))
+        print(f"{names.get(c, 'All topics')}: " + "  ".join(f"{m} {p[m]:+.3f} [{ci_topic[c, m][0]:+.3f}, {ci_topic[c, m][1]:+.3f}]" for m in MEASURES)
+              + "  calm: " + "  ".join(f"{b} {p[b]:.3f}" for b in baselines))
 
 
 if __name__ == "__main__":
