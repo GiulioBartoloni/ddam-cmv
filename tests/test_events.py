@@ -34,6 +34,12 @@ def test_tag_posts(spark):
         ("control_calm", date(2016, 3, 1), 9),
         ("control_wave", date(2016, 6, 5), 9),  # in A's and C's wave, inside A's margin for B
         ("other_topic", date(2016, 3, 1), 2),   # dropped for A and B, calm topic post for C
+        ("before2", date(2016, 5, 30), 1),      # 2 days before A: not wave, inside the margin
+        ("before5", date(2016, 5, 27), 1),
+        ("day28", date(2016, 6, 29), 1),        # exactly 28 days after A: still inside the margin
+        ("day29", date(2016, 6, 30), 1),        # 29 days after A: calm for A and B
+        ("day182", date(2016, 11, 30), 1),      # last day of A's window: calm for A and B
+        ("day183", date(2016, 12, 1), 1),       # outside A's window, calm for B only
     ], "post_id string, day date, cluster int")
     got = {tuple(r) for r in tag_posts(posts, events).collect()}
     assert got == {
@@ -47,6 +53,9 @@ def test_tag_posts(spark):
         ("control_wave", "A", 1, "wave", False),
         ("control_wave", "C", 2, "wave", False),
         ("other_topic", "C", 2, "calm", True),
+        ("day29", "A", 1, "calm", True), ("day29", "B", 1, "calm", True),
+        ("day182", "A", 1, "calm", True), ("day182", "B", 1, "calm", True),
+        ("day183", "B", 1, "calm", True),
     }
 
 
@@ -85,7 +94,7 @@ def test_estimates_empty_group_gives_none():
 def event(cluster, attention, openness, known, base):
     return {"cluster": cluster, "event": "x", "attention": attention, "openness": openness, "openness_calm": base,
             "hostility": None, "hostility_calm": None, "engagement": 1.0, "engagement_calm": 2.0,
-            "known_wave": known, "comments_wave": 5, "posts_wave": 4}
+            "known_wave": known, "comments_wave": 5, "posts_wave": 2 * known}
 
 
 def test_pooled_weights_skips_none_and_adds_overall():
@@ -98,13 +107,13 @@ def test_pooled_weights_skips_none_and_adds_overall():
 
 
 def boot_rows(varied: bool) -> list[tuple]:
-    # One event, four groups of 20 posts: (cluster, event, in_topic, period, op_delta, n_comments, n_rule2).
+    # One event, four groups of 20 posts: (post_id, cluster, event, in_topic, period, op_delta, n_comments, n_rule2).
     rows = []
     for in_topic in (True, False):
         for period in ("wave", "calm"):
             for i in range(20):
                 delta, comments, removals = (i % 3 == 0, 5 + i, i % 4) if varied else (True, 10, 1)
-                rows.append((1, "A", in_topic, period, None if varied and i == 7 else delta, comments, removals))
+                rows.append((f"{in_topic}{period}{i}", 1, "A", in_topic, period, None if varied and i == 7 else delta, comments, removals))
     return rows
 
 
@@ -124,7 +133,7 @@ def test_bootstrap_identical_posts_give_zero_width():
 def test_bootstrap_interval_contains_point_and_has_width():
     rows = boot_rows(True)
     stats = {}
-    for cluster, event, in_topic, period, delta, comments, removals in rows:
+    for _, cluster, event, in_topic, period, delta, comments, removals in rows:
         g = stats.setdefault((cluster, event, in_topic, period), dict.fromkeys(["posts", "known", "deltas", "comments", "removals"], 0))
         g["posts"] += 1; g["known"] += delta is not None; g["deltas"] += bool(delta); g["comments"] += comments; g["removals"] += removals
     point = estimates(stats)[0]
@@ -132,3 +141,11 @@ def test_bootstrap_interval_contains_point_and_has_width():
     for m in ("attention", "openness", "hostility", "engagement"):
         lo, hi = per_event[1, "A", m]
         assert lo < hi and lo <= point[m] <= hi
+
+
+def test_bootstrap_shared_posts_move_together():
+    # Events A and B use the very same posts, so their estimates must move together in every resample:
+    # the topic interval can't be narrower than each event's own.
+    rows = boot_rows(True)
+    per_event, per_topic = bootstrap(rows + [(p, c, "B", *rest) for p, c, _, *rest in rows], n=200, seed=1)
+    assert per_topic[1, "openness"] == pytest.approx(per_event[1, "A", "openness"])

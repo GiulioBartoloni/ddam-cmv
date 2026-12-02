@@ -89,16 +89,21 @@ def pooled(per_event: list[dict]) -> list[dict]:
 
 def bootstrap(rows: list, n: int = 2000, seed: int = 20261202) -> tuple[dict, dict]:
     # Poisson bootstrap: each post gets a random weight from Poisson(1), so group sizes vary too (attention needs that).
+    # A post gets one weight per resample, shared by every group it is in (a control post serves several events),
+    # so events that share posts move together and the topic intervals aren't too narrow.
+    ids = {p: i for i, p in enumerate(sorted({r[0] for r in rows}))}
     groups = {}
-    for cluster, event, in_topic, period, op_delta, comments, removals in rows:
-        groups.setdefault((cluster, event, in_topic, period), []).append(
-            (1, op_delta is not None, bool(op_delta), comments, removals))
+    for post_id, cluster, event, in_topic, period, op_delta, comments, removals in rows:
+        idx, vals = groups.setdefault((cluster, event, in_topic, period), ([], []))
+        idx.append(ids[post_id])
+        vals.append((1, op_delta is not None, bool(op_delta), comments, removals))
+    groups = {k: (np.array(idx), np.array(vals, dtype=float)) for k, (idx, vals) in sorted(groups.items())}
     rng = np.random.default_rng(seed)
-    sums = {k: np.array([rng.poisson(1, len(v)) @ np.array(v, dtype=float) for _ in range(n)]) for k, v in sorted(groups.items())}
     names = ("posts", "known", "deltas", "comments", "removals")
     draws_event, draws_topic = {}, {}
-    for b in range(n):
-        per_event = estimates({k: dict(zip(names, s[b])) for k, s in sums.items()})
+    for _ in range(n):
+        w = rng.poisson(1, len(ids))
+        per_event = estimates({k: dict(zip(names, w[idx] @ vals)) for k, (idx, vals) in groups.items()})
         for e in per_event:
             for m in MEASURES:
                 draws_event.setdefault((e["cluster"], e["event"], m), []).append(e[m])

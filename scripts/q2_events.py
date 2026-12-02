@@ -26,8 +26,8 @@ def plot_weekly(weekly: list, names: dict, dates: dict, last, path: str) -> None
     for ax, c in zip(axes.flat, clusters):
         for event in sorted({r.event for r in weekly if r.cluster == c}):
             counts = {r.week: r["count"] for r in weekly if r.cluster == c and r.event == event}
-            # Weeks after the end of the data are left blank, not drawn as zero
-            ys = [counts.get(w, 0) if dates[c, event] + timedelta(weeks=w) <= last else None for w in range(-WEEKS, WEEKS + 1)]
+            # Weeks not fully inside the data are left blank, not drawn as a dip
+            ys = [counts.get(w, 0) if dates[c, event] + timedelta(weeks=w, days=6) <= last else None for w in range(-WEEKS, WEEKS + 1)]
             ax.plot(range(-WEEKS, WEEKS + 1), ys, lw=1.2, label=event)
         ax.axvline(0, color="0.6", lw=0.8)
         ax.set_title(names[c], fontsize=10)
@@ -71,7 +71,7 @@ def main():
     per_event = estimates(group_stats(tagged))
     per_topic = pooled(per_event)
     rows = (tagged.orderBy("cluster", "event", "post_id")
-            .select("cluster", "event", "in_topic", "period", "op_delta", "n_comments", "n_rule2").collect())
+            .select("post_id", "cluster", "event", "in_topic", "period", "op_delta", "n_comments", "n_rule2").collect())
     ci_event, ci_topic = bootstrap(rows)
 
     # Write the two tables

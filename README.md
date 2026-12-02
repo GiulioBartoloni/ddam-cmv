@@ -33,7 +33,7 @@ uv run --env-file .env python scripts/u1_group.py       # broad topics from conf
 
 Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`:
 ```bash
-uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; about 5 min
+uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; under a minute
 ```
 
 `u1_embed.py` skips years already written. If you rerun the data pipeline after changing the cleaning, delete `data/parquet/u1/embeddings` first.
