@@ -11,7 +11,7 @@ def contingency(df: DataFrame, a: str, b: str) -> np.ndarray:
         table[a_labels.index(r[0]), b_labels.index(r[1])] = r[2]
     return table
 
-
+# Number of pairs among x posts: x choose 2 (works on whole numpy arrays at once)
 def pairs(x):
     return x * (x - 1) / 2
 

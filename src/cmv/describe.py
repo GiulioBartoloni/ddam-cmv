@@ -25,7 +25,7 @@ def word_counts(texts: DataFrame, labels: DataFrame, min_df: int = 20) -> tuple[
         counts[r.cluster] = r.total.toArray()
     return counts, vectorizer.vocabulary #return a matrix with one cluster per row, cols are the words
 
-
+# Give every word a weight per cluster
 def ctfidf(counts: np.ndarray) -> np.ndarray:
     tf = counts / counts.sum(axis=1, keepdims=True)
     idf = np.log(1 + counts.sum(axis=1).mean() / counts.sum(axis=0))
@@ -35,7 +35,7 @@ def ctfidf(counts: np.ndarray) -> np.ndarray:
 def top_words(weights: np.ndarray, vocab: list[str], n: int = 8) -> list[list[str]]:
     return [[vocab[j] for j in np.argsort(-row)[:n]] for row in weights]
 
-
+# Find the n training posts closest to each cluster's center
 def nearest_posts(emb: DataFrame, labels: DataFrame, c: np.ndarray, n: int = 3) -> dict[int, list[str]]:
     centres = emb.sparkSession.createDataFrame([(i, row.tolist()) for i, row in enumerate(c)], ["cluster", "centre"])
     dot = F.aggregate(F.zip_with(vector_to_array("features"), "centre", lambda a, b: a * b), F.lit(0.0), lambda s, x: s + x)
@@ -48,6 +48,7 @@ def nearest_posts(emb: DataFrame, labels: DataFrame, c: np.ndarray, n: int = 3) 
     return out
 
 
+# Build one summary per cluster
 def shape_profiles(labels: DataFrame, posts: DataFrame) -> list[dict]:
     df = labels.join(posts, "post_id")
     train = df.where(F.col("split") == "train")
@@ -66,12 +67,12 @@ def shape_profiles(labels: DataFrame, posts: DataFrame) -> list[dict]:
         profiles.append(p)
     return profiles
 
-
+# Read the hand-made grouping CSV
 def read_topics(path: str) -> list[dict]:
     with open(path, newline="") as f:
-        return [{**row, "cluster": int(row["cluster"])} for row in csv.DictReader(f)]
+        return [{**row, "cluster": int(row["cluster"])} for row in csv.DictReader(f)] # csv gives strings: cluster as int
 
-
+# Check the grouping covers every cluster exactly once, then add the broad topic to every post
 def apply_grouping(post_cluster: DataFrame, topics: list[dict]) -> DataFrame:
     mapped = [t["cluster"] for t in topics]
     present = {r.cluster for r in post_cluster.select("cluster").distinct().collect()}

@@ -17,14 +17,19 @@ def main():
     train_labels = labels.where(F.col("split") == "train").select("post_id", "cluster")
     train_texts = posts.where(F.col("split") == "train").select("post_id", "post_text")
 
+    # Count each vocabulary word per cluster, then keep each cluster's top c-TF-IDF words
     counts, vocab = word_counts(train_texts, train_labels)
     words = top_words(ctfidf(counts), vocab)
+    # Find the training posts closest to each centre of the chosen model
     nearest = nearest_posts(emb.where(F.col("split") == "train"), train_labels, centres(load_model("config/u1_model")))
+    # Collect only those posts' titles to the driver
     ids = [p for ps in nearest.values() for p in ps]
     titles = {r.post_id: r.title for r in posts.where(F.col("post_id").isin(ids))
               .select("post_id", F.split("post_text", "\n").getItem(0).alias("title")).collect()}
+    # Sizes, title-only share and year shares per cluster, with the two warning flags
     profiles = shape_profiles(labels, posts.select("post_id", "year", "title_only"))
 
+    # Create the cluster sheet
     lines = [f"# U1 cluster sheet ({len(profiles)} clusters, vocabulary {len(vocab):,} words)", ""]
     for p in profiles:
         c = p["cluster"]
@@ -38,7 +43,7 @@ def main():
             "",
         ]
     os.makedirs(data_path("u1"), exist_ok=True)
-    with open(data_path("u1", "cluster_sheet.md"), "w") as f:
+    with open(data_path("u1", "cluster_sheet.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print(f"wrote {len(profiles)} clusters, {sum(p['flag_title_only'] or p['flag_year'] for p in profiles)} flagged")
 

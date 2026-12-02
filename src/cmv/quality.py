@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 
 from cmv.flags import count_words_udf
 
-
+# Write a header and rows to a CSV file, creating its folder if needed
 def write_rows(path: str, header: list[str], rows: list[tuple]) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:

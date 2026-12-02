@@ -12,12 +12,14 @@ K = 35
 
 
 def main():
+    # Create Spark Context and read required data
     spark = get_spark("u1_baselines")
     posts = spark.read.parquet(data_path("parquet", "u1", "posts")).where(F.col("split") == "train")
     emb = spark.read.parquet(data_path("parquet", "u1", "embeddings")).where(F.col("split") == "train").select("post_id", "features")
     chosen = spark.read.parquet(data_path("parquet", "u1", "post_cluster")).where(F.col("split") == "train").select("post_id", "cluster")
     flags = posts.select("post_id", "year", "election_flair")
 
+    # Prepare what is needed for the baselines
     with open(data_path("u1", "grid.csv")) as f:
         grid = [r for r in csv.DictReader(f) if r["algorithm"] == "bisecting" and int(r["k"]) == K]
     other_run = f"bisecting_k{K}_s{min(grid, key=lambda r: float(r['cost']))['seed']}"
@@ -27,6 +29,7 @@ def main():
     print(f"other algorithm: {other_run}")
     print(f"tfidf baseline: {n_train - n_tfidf:,} of {n_train:,} training posts dropped (no vocabulary word)")
 
+    # Score the model and the baselines
     partitions = {
         "chosen": chosen,
         "other_algorithm": spark.read.parquet(data_path("u1", "grid_labels", other_run)),
@@ -45,8 +48,10 @@ def main():
         })
         print(rows[-1], "(silhouette in TF-IDF space)" if name == "tfidf" else "")
 
+    # Write results
     write_rows(data_path("u1", "baselines.csv"), list(rows[0]), [list(r.values()) for r in rows])
 
+    # Describe the TF-IDF baseline
     counts, vocab = word_counts(posts.select("post_id", "post_text"), partitions["tfidf"])
     sizes_tfidf = {r.cluster: r["count"] for r in partitions["tfidf"].groupBy("cluster").count().collect()}
     print("\ntfidf clusters:")

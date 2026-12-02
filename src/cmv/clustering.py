@@ -17,7 +17,7 @@ ALGORITHMS = {"kmeans": KMeans, "bisecting": BisectingKMeans}
 KS = [15, 20, 25, 30, 35, 40, 50]
 SEEDS = [1, 2, 3]
 
-# Train a clustering model for one grif setting and return the trained model
+# Train a clustering model for one grid setting and return the trained model
 def fit(train: DataFrame, algorithm: str, k: int, seed: int):
     return ALGORITHMS[algorithm](k=k, seed=seed, maxIter=50, distanceMeasure="cosine").fit(train)
 
@@ -25,7 +25,7 @@ def fit(train: DataFrame, algorithm: str, k: int, seed: int):
 def save_model(model, path: str) -> None:
     PipelineModel([model]).write().overwrite().save(path)
 
-
+# Load a model from disk path
 def load_model(path: str) -> PipelineModel:
     return PipelineModel.load(path)
 
@@ -33,7 +33,7 @@ def load_model(path: str) -> PipelineModel:
 def assign(emb: DataFrame, model: PipelineModel) -> DataFrame:
     return model.transform(emb).select("post_id", "split", F.col("prediction").alias("cluster"))
 
-
+# Get cluster centers from a given model
 def centres(model: PipelineModel) -> np.ndarray:
     c = np.array(model.stages[0].clusterCenters())
     return c / np.linalg.norm(c, axis=1, keepdims=True)
@@ -83,7 +83,7 @@ def run_grid(train: DataFrame, labels_dir: str, models_dir: str) -> list[dict]:
         results.append(row)
     return results
 
-
+# How much the seeds of one setting agree: mean ARI over every pair of their saved labels
 def stability(spark: SparkSession, paths: list[str]) -> float:
     scores = []
     for p, q in itertools.combinations(paths, 2):
@@ -110,8 +110,9 @@ def rank(candidates: list, summary: dict) -> list:
     return order
 
 
+# Random baseline, shuffle the posts and cut them into clusters with exactly the given sizes
 def random_partition(df: DataFrame, sizes: dict[int, int], seed: int) -> DataFrame:
-    numbered = df.select("post_id").withColumn("i", F.row_number().over(Window.orderBy(F.rand(seed))))
+    numbered = df.select("post_id").withColumn("i", F.row_number().over(Window.orderBy(F.rand(seed)))) # number posts in random order
     cluster = None
     end = 0
     for c in sorted(sizes):
@@ -122,11 +123,12 @@ def random_partition(df: DataFrame, sizes: dict[int, int], seed: int) -> DataFra
             cluster = cluster.when(F.col("i") <= end, c)
     return numbered.select("post_id", cluster.alias("cluster"))
 
-
+# TF-IDF baseline, K-means on word vectors instead of embeddings
 def tfidf_kmeans(train_text: DataFrame, k: int, seed: int, min_df: int = 20) -> DataFrame:
     words = tokenize(train_text)
     vectorizer = CountVectorizer(inputCol="words", outputCol="counts", minDF=min_df).fit(words)
     vocab = train_text.sparkSession.createDataFrame([(w,) for w in vectorizer.vocabulary], ["word"])
+    # Keep only posts with at least one vocabulary word
     with_vocab_word = words.select("post_id", F.explode("words").alias("word")).join(F.broadcast(vocab), "word", "left_semi")
     counts = vectorizer.transform(words.join(with_vocab_word, "post_id", "left_semi"))
     tfidf = IDF(inputCol="counts", outputCol="tfidf").fit(counts).transform(counts)
