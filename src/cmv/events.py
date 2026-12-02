@@ -1,8 +1,12 @@
 import csv
 from datetime import date
 
+import numpy as np
+
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
+
+MEASURES = ("attention", "openness", "hostility")
 
 
 def read_events(path: str) -> list[dict]:
@@ -71,3 +75,29 @@ def pooled(per_event: list[dict]) -> list[dict]:
             row[measure] = sum(x * w for x, w in xs) / total if total else None
         out.append(row)
     return out
+
+
+def bootstrap(rows: list, n: int = 2000, seed: int = 20261202) -> tuple[dict, dict]:
+    # Poisson bootstrap: each post gets a random weight from Poisson(1), so group sizes vary too (attention needs that).
+    groups = {}
+    for cluster, event, in_topic, period, op_delta, comments, removals in rows:
+        groups.setdefault((cluster, event, in_topic, period), []).append(
+            (1, op_delta is not None, bool(op_delta), comments, removals))
+    rng = np.random.default_rng(seed)
+    sums = {k: np.array([rng.poisson(1, len(v)) @ np.array(v, dtype=float) for _ in range(n)]) for k, v in sorted(groups.items())}
+    names = ("posts", "known", "deltas", "comments", "removals")
+    draws_event, draws_topic = {}, {}
+    for b in range(n):
+        per_event = estimates({k: dict(zip(names, s[b])) for k, s in sums.items()})
+        for e in per_event:
+            for m in MEASURES:
+                draws_event.setdefault((e["cluster"], e["event"], m), []).append(e[m])
+        for p in pooled(per_event):
+            for m in MEASURES:
+                draws_topic.setdefault((p["cluster"], m), []).append(p[m])
+    return ({k: interval(v) for k, v in draws_event.items()}, {k: interval(v) for k, v in draws_topic.items()})
+
+
+def interval(draws: list):
+    xs = [x for x in draws if x is not None]
+    return tuple(np.percentile(xs, [2.5, 97.5])) if xs else None

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from cmv.events import estimates, group_stats, pooled, read_events, tag_posts
+from cmv.events import bootstrap, estimates, group_stats, pooled, read_events, tag_posts
 
 
 def test_read_events(tmp_path):
@@ -89,3 +89,39 @@ def test_pooled_weights_and_skips_none():
     assert p["openness"] == pytest.approx((-0.1 * 1 + 0.1 * 3) / 4)
     assert p["hostility"] == pytest.approx(2.0)
     assert p["attention"] == pytest.approx(3.0)
+
+
+def boot_rows(varied: bool) -> list[tuple]:
+    # One event, four groups of 20 posts: (cluster, event, in_topic, period, op_delta, n_comments, n_rule2).
+    rows = []
+    for in_topic in (True, False):
+        for period in ("wave", "calm"):
+            for i in range(20):
+                delta, comments, removals = (i % 3 == 0, 5 + i, i % 4) if varied else (True, 10, 1)
+                rows.append((1, "A", in_topic, period, None if varied and i == 7 else delta, comments, removals))
+    return rows
+
+
+def test_bootstrap_same_seed_same_intervals():
+    assert bootstrap(boot_rows(True), n=100, seed=1) == bootstrap(boot_rows(True), n=100, seed=1)
+
+
+def test_bootstrap_identical_posts_give_zero_width():
+    # Every post has a delta, 10 comments and 1 removal: the rates can't move, only the group sizes can.
+    per_event, per_topic = bootstrap(boot_rows(False), n=50, seed=1)
+    assert per_event[1, "A", "openness"] == pytest.approx((0, 0)) and per_topic[1, "hostility"] == pytest.approx((0, 0))
+    lo, hi = per_event[1, "A", "attention"]
+    assert lo < 1 < hi
+
+
+def test_bootstrap_interval_contains_point_and_has_width():
+    rows = boot_rows(True)
+    stats = {}
+    for cluster, event, in_topic, period, delta, comments, removals in rows:
+        g = stats.setdefault((cluster, event, in_topic, period), dict.fromkeys(["posts", "known", "deltas", "comments", "removals"], 0))
+        g["posts"] += 1; g["known"] += delta is not None; g["deltas"] += bool(delta); g["comments"] += comments; g["removals"] += removals
+    point = estimates(stats)[0]
+    per_event, _ = bootstrap(rows, n=300, seed=1)
+    for m in ("attention", "openness", "hostility"):
+        lo, hi = per_event[1, "A", m]
+        assert lo < hi and lo <= point[m] <= hi
