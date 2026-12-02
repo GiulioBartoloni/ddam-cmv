@@ -31,6 +31,11 @@ uv run --env-file .env python scripts/u1_baselines.py   # random partition, TF-I
 uv run --env-file .env python scripts/u1_group.py       # broad topics from config/u1_topics.csv
 ```
 
+Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`:
+```bash
+uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; under a minute
+```
+
 `u1_embed.py` skips years already written. If you rerun the data pipeline after changing the cleaning, delete `data/parquet/u1/embeddings` first.
 
 The grid is needed only to redo the choice of model and for the baselines. To get our cluster numbers, run `u1_assign.py` without arguments after the embeddings: it uses the committed model in `config/u1_model/` (K-means, k = 35, seed 2). `u1_grid.py` prints the rule's first choice, seed 3 of the same k; its cluster sheet had two clusters of mostly title-only posts, so the rule's last step moved to the next seed by cost, seed 2. `u1_assign.py --from-grid RUN` replaces the committed model with a run from your own grid. A run of your own can number the clusters differently, even with the same k and seed, so `config/u1_topics.csv` no longer matches it; `git restore config/u1_model` brings ours back.
@@ -45,6 +50,7 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 | `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
+| `data/q2/per_event.csv`, `per_topic.csv` | 39, 6 | Q2 (estimates with bootstrap intervals) |
 
 ## Tests
 `uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`). The two Spark NLP tests are skipped by default; run them on their own with `uv run --env-file .env pytest -m sparknlp`.

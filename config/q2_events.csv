@@ -1,0 +1,40 @@
+cluster,event,date,source
+26,Ferguson shooting,2014-08-09,https://en.wikipedia.org/wiki/Killing_of_Michael_Brown
+26,Ferguson non-indictment,2014-11-24,https://en.wikipedia.org/wiki/Ferguson_unrest
+26,Walter Scott shooting video,2015-04-07,https://en.wikipedia.org/wiki/Killing_of_Walter_Scott
+26,Baltimore riots,2015-04-27,https://en.wikipedia.org/wiki/2015_Baltimore_protests
+26,"Sterling, Castile and Dallas shootings",2016-07-05,https://en.wikipedia.org/wiki/Killing_of_Alton_Sterling
+26,Charlotte shooting,2016-09-20,https://en.wikipedia.org/wiki/Killing_of_Keith_Lamont_Scott
+20,Isla Vista killings,2014-05-23,https://en.wikipedia.org/wiki/2014_Isla_Vista_killings
+20,Charleston church shooting,2015-06-17,https://en.wikipedia.org/wiki/Charleston_church_shooting
+20,Umpqua college shooting,2015-10-01,https://en.wikipedia.org/wiki/Umpqua_Community_College_shooting
+20,San Bernardino attack,2015-12-02,https://en.wikipedia.org/wiki/2015_San_Bernardino_attack
+20,Orlando nightclub shooting,2016-06-12,https://en.wikipedia.org/wiki/Pulse_nightclub_shooting
+20,Congressional baseball shooting,2017-06-14,https://en.wikipedia.org/wiki/Congressional_baseball_shooting
+31,Alan Kurdi photo,2015-09-02,https://en.wikipedia.org/wiki/Death_of_Alan_Kurdi
+31,Paris attacks,2015-11-13,https://en.wikipedia.org/wiki/November_2015_Paris_attacks
+31,Trump Muslim ban proposal,2015-12-07,https://en.wikipedia.org/wiki/Trump_travel_ban
+31,Cologne New Year's Eve assaults,2016-01-04,https://en.wikipedia.org/wiki/2015%E2%80%9316_New_Year%27s_Eve_sexual_assaults_in_Germany
+31,Brexit referendum,2016-06-23,https://en.wikipedia.org/wiki/2016_United_Kingdom_European_Union_membership_referendum
+31,Travel ban executive order,2017-01-27,https://en.wikipedia.org/wiki/Executive_Order_13769
+31,DACA rescission,2017-09-05,https://en.wikipedia.org/wiki/Deferred_Action_for_Childhood_Arrivals
+12,Zimmerman verdict,2013-07-13,https://en.wikipedia.org/wiki/Killing_of_Trayvon_Martin
+12,Ferguson shooting,2014-08-09,https://en.wikipedia.org/wiki/Killing_of_Michael_Brown
+12,Charleston church shooting,2015-06-17,https://en.wikipedia.org/wiki/Charleston_church_shooting
+12,Mizzou protests,2015-11-09,https://en.wikipedia.org/wiki/2015%E2%80%9316_University_of_Missouri_protests
+12,Kaepernick anthem protest,2016-08-27,https://en.wikipedia.org/wiki/U.S._national_anthem_protests_(2016%E2%80%93present)
+12,Charlottesville rally,2017-08-12,https://en.wikipedia.org/wiki/Unite_the_Right_rally
+25,Windsor ruling (DOMA),2013-06-26,https://en.wikipedia.org/wiki/United_States_v._Windsor
+25,Indiana religious freedom law,2015-03-26,https://en.wikipedia.org/wiki/Religious_Freedom_Restoration_Act_(Indiana)
+25,Caitlyn Jenner Vanity Fair cover,2015-06-01,https://en.wikipedia.org/wiki/Caitlyn_Jenner
+25,Obergefell ruling,2015-06-26,https://en.wikipedia.org/wiki/Obergefell_v._Hodges
+25,Kim Davis jailed,2015-09-03,https://en.wikipedia.org/wiki/Kim_Davis
+25,North Carolina HB2,2016-03-23,https://en.wikipedia.org/wiki/Public_Facilities_Privacy_%26_Security_Act
+25,Orlando nightclub shooting,2016-06-12,https://en.wikipedia.org/wiki/Pulse_nightclub_shooting
+25,Transgender military ban tweets,2017-07-26,https://en.wikipedia.org/wiki/Sexual_orientation_and_gender_identity_in_the_United_States_military
+34,Iowa caucuses,2016-02-01,https://en.wikipedia.org/wiki/2016_Iowa_Republican_presidential_caucuses
+34,Super Tuesday,2016-03-01,https://en.wikipedia.org/wiki/Super_Tuesday
+34,Republican convention,2016-07-18,https://en.wikipedia.org/wiki/2016_Republican_National_Convention
+34,First presidential debate,2016-09-26,https://en.wikipedia.org/wiki/2016_United_States_presidential_debates
+34,Election day,2016-11-08,https://en.wikipedia.org/wiki/2016_United_States_presidential_election
+34,Inauguration,2017-01-20,https://en.wikipedia.org/wiki/First_inauguration_of_Donald_Trump
