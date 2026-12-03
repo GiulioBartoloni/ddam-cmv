@@ -33,7 +33,7 @@ uv run --env-file .env python scripts/u1_group.py       # broad topics from conf
 
 Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`:
 ```bash
-uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; under a minute
+uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic*.csv, weekly.png, topics.png; under a minute
 ```
 
 `u1_embed.py` skips years already written. If you rerun the data pipeline after changing the cleaning, delete `data/parquet/u1/embeddings` first.
@@ -50,7 +50,7 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 | `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
-| `data/q2/per_event.csv`, `per_topic.csv` | 39, 6 | Q2 (estimates with bootstrap intervals) |
+| `data/q2/per_event.csv`, `per_topic.csv`, `per_topic_all_events.csv` | 39, 7, 7 | Q2 (per event with a spike flag; per topic on the spiking events; per topic on all events) |
 
 ## Tests
 `uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`). The two Spark NLP tests are skipped by default; run them on their own with `uv run --env-file .env pytest -m sparknlp`.
