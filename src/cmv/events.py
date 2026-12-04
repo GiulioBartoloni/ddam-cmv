@@ -11,7 +11,7 @@ MEASURES = ("attention", "openness", "hostility", "engagement")
 RATES = {"openness": ("deltas", "known", 1.0), "hostility": ("removals", "comments", 100.0), "engagement": ("comments", "posts", 1.0)}
 WEIGHTS = {"attention": None, "openness": "known", "hostility": "comments", "engagement": "posts"}
 
-
+# Load the news event list and check it's correctness
 def read_events(path: str) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         events = [{**r, "cluster": int(r["cluster"]), "date": date.fromisoformat(r["date"])} for r in csv.DictReader(f)]
@@ -21,22 +21,22 @@ def read_events(path: str) -> list[dict]:
             raise ValueError(f"two events of cluster {c} are less than 14 days apart, so their waves overlap")
     return events
 
-
+# Label each post relative to each news event
 def tag_posts(posts: DataFrame, events: list[dict], wave_days: int = 14, margin_days: int = 28,
               window_days: int = 182) -> DataFrame:
-    rows = [(e["event"], e["cluster"], e["date"], [o["date"] for o in events if o["cluster"] == e["cluster"]])
-            for e in events]
+    rows = [(e["event"], e["cluster"], e["date"], [o["date"] for o in events if o["cluster"] == e["cluster"]]) for e in events] # one row per event
     ev = posts.sparkSession.createDataFrame(rows, "event string, event_cluster int, date date, cluster_dates array<date>")
     offset = F.datediff("day", "date")
-    calm = F.forall("cluster_dates", lambda d: F.abs(F.datediff(F.col("day"), d)) > margin_days)
+    calm = F.forall("cluster_dates", lambda d: F.abs(F.datediff(F.col("day"), d)) > margin_days) # define as calm days those that are outside the margin
     in_topic = F.col("cluster") == F.col("event_cluster")
+    # Join each post with every event within +- 182 days and apply correct period
     return (posts.join(F.broadcast(ev), F.abs(offset) <= window_days)
             .where(in_topic | ~F.col("cluster").isin(list({e["cluster"] for e in events})))
             .withColumn("period", F.when(offset.between(0, wave_days - 1), "wave").when(calm, "calm"))
             .where(F.col("period").isNotNull())
             .select("post_id", "event", F.col("event_cluster").alias("cluster"), "period", in_topic.alias("in_topic")))
 
-
+# Add up the tagged posts into 4 groups (cluster, event, in_topic, period) and return raw counts (number of posts, op_delta, comments and removals)
 def group_stats(tagged: DataFrame) -> dict:
     rows = tagged.groupBy("cluster", "event", "in_topic", "period").agg(
         F.count("*").alias("posts"), F.count("op_delta").alias("known"),
@@ -46,29 +46,30 @@ def group_stats(tagged: DataFrame) -> dict:
     return {(r.cluster, r.event, r.in_topic, r.period): {k: r[k] for k in ("posts", "known", "deltas", "comments", "removals")}
             for r in rows}
 
-
+# Uses to divide deltas/known
 def rate(v: dict, num: str, den: str, scale: float = 1.0):
     return scale * v[num] / v[den] if v and v[den] else None
 
-
+# Compute the difference-in-differences, i.e. topic change (calm to wave) - control change
 def did(g: dict, num: str, den: str, scale: float = 1.0):
     rates = {k: rate(v, num, den, scale) for k, v in g.items()}
     if None in rates.values():
         return None
     return (rates[True, "wave"] - rates[True, "calm"]) - (rates[False, "wave"] - rates[False, "calm"])
 
-
+# Compute metrics from the 4 groups of raw numbers
 def estimates(stats: dict) -> list[dict]:
     out = []
-    for cluster, event in sorted({k[:2] for k in stats}):
-        g = {(t, p): stats.get((cluster, event, t, p)) for t in (True, False) for p in ("wave", "calm")}
-        share = {p: g[True, p]["posts"] / g[False, p]["posts"] if g[True, p] and g[False, p] else None for p in ("wave", "calm")}
-        tw = g[True, "wave"] or {"posts": 0, "known": 0, "comments": 0}
+    for cluster, event in sorted({k[:2] for k in stats}): # one pass per event
+        g = {(t, p): stats.get((cluster, event, t, p)) for t in (True, False) for p in ("wave", "calm")} # its 4 groups, None if missing
+        share = {p: g[True, p]["posts"] / g[False, p]["posts"] if g[True, p] and g[False, p] else None for p in ("wave", "calm")} # topic posts per control post, in wave and in calm
+        tw = g[True, "wave"] or {"posts": 0, "known": 0, "comments": 0} # topic wave counts, zeros if the wave has no topic posts
+        # Count how many times the topic's share grew from calm to wave (1 = no change)
         e = {"cluster": cluster, "event": event,
              "attention": share["wave"] / share["calm"] if share["wave"] is not None and share["calm"] else None}
         for m, args in RATES.items():
             e[m], e[f"{m}_calm"] = did(g, *args), rate(g[True, "calm"], *args)  # the estimate and the topic's calm baseline
-        out.append(e | {f"{w}_wave": tw[w] for w in ("posts", "known", "comments")})
+        out.append(e | {f"{w}_wave": tw[w] for w in ("posts", "known", "comments")}) # add the wave sizes, used as weights in pooled()
     return out
 
 

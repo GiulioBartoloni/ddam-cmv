@@ -20,7 +20,7 @@ def with_intervals(row: dict, ci: dict, key: tuple) -> list:
 
 
 def main():
-    # Read the inputs: every post with its day, cluster, comment counts and (if the OP is known) its delta label
+    # Create the Spark Context and read the inputs
     spark = get_spark("q2_events")
     events = read_events("config/q2_events.csv")
     names = {t["cluster"]: t["name"] for t in read_topics("config/u1_topics.csv") if t["cluster"] in {e["cluster"] for e in events}}
@@ -29,7 +29,7 @@ def main():
              .join(spark.read.csv("config/u1_post_topic.csv", header=True, inferSchema=True).select("post_id", "cluster"), "post_id")
              .join(spark.read.parquet(data_path("parquet", "openness", "posts")).select("post_id", "op_delta"), "post_id", "left"))
 
-    # Tag posts with event, period and group, then compute the point estimates and the bootstrap intervals
+    # Tag posts with event, period and group
     tagged = tag_posts(posts.select("post_id", "day", "cluster"), events).join(posts.drop("day", "cluster"), "post_id").cache()
     stats = group_stats(tagged)
     per_event = estimates(stats)
