@@ -1,40 +1,15 @@
-import csv
-import os
-
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import font_manager, ticker
+from matplotlib import ticker
 from matplotlib.patches import FancyArrowPatch, Rectangle
 
 from cmv.config import data_path
+from cmv.plots import BLUE, CREAM, GRID, NAVY, ORANGE, RULE, SIZE, SLATE, STYLE, TINT, legend, read, save, setup, title
 
-# Plotting only: everything here reads the small CSVs written by q2_events.py (under 700 rows each),
-# so pandas-free matplotlib on the driver is enough and no Spark is needed
+# Plotting only: everything here reads the small CSVs written by q2_events.py (under 700 rows each)
 SHORT = {20: "Guns", 26: "Police", 34: "2016 election", 31: "Immigration", 25: "Gay and trans rights", 12: "Race"}
 WEEKS = range(-8, 9)
-CREAM, NAVY, SLATE, RULE, TINT, GRID = "#f7f5f0", "#14213d", "#4a5568", "#d6d0c4", "#ebe7e0", "#e5e3de"
-ORANGE, BLUE = "#b5541a", "#2f5d9e"
-STYLE = {
-    "font.family": "IBM Plex Sans", "font.size": 15, "axes.labelsize": 15, "xtick.labelsize": 14, "ytick.labelsize": 15,
-    "figure.facecolor": CREAM, "axes.facecolor": CREAM, "savefig.facecolor": CREAM,
-    "text.color": NAVY, "axes.labelcolor": SLATE, "xtick.color": SLATE, "ytick.color": SLATE,
-    "axes.edgecolor": RULE, "axes.spines.top": False, "axes.spines.right": False, "axes.spines.left": False,
-    "ytick.left": False, "xtick.major.size": 0,
-}
-SIZE, DPI = (12, 6.75), 2666 / 12  # 16:9, 2666x1500 pixels
 OUT = data_path("q2", "figures")
-
-
-def read(name: str) -> list[dict]:
-    with open(data_path("q2", name), newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    for r in rows:
-        for k, v in r.items():
-            try:
-                r[k] = float(v)
-            except ValueError:
-                pass
-    return rows
 
 
 def mde(row: dict, m: str) -> float:
@@ -57,26 +32,11 @@ def week_ratios(events: list[dict], weekly: dict) -> np.ndarray:
     return np.array(out)
 
 
-def title(fig, text: str) -> None:
-    fig.text(0.045, 0.94, text, fontsize=24, fontweight="bold", color=NAVY, va="top")
-
-
-def legend(fig, x: float, y: float, label: str, **marker) -> None:
-    fig.lines.append(plt.Line2D([x], [y], marker="o", transform=fig.transFigure, **marker))
-    fig.text(x + 0.015, y, label, va="center", fontsize=14, color=SLATE)
-
-
 def times_axis(ax, ticks: list, axis: str = "x") -> None:
     target = ax.xaxis if axis == "x" else ax.yaxis
     target.set_major_locator(ticker.FixedLocator(ticks))
     target.set_major_formatter(ticker.FuncFormatter(lambda v, _: f"×{v:g}"))
     target.set_minor_locator(ticker.NullLocator())
-
-
-def save(fig, name: str) -> None:
-    fig.savefig(os.path.join(OUT, f"{name}.png"), dpi=DPI)
-    plt.close(fig)
-    print(f"wrote {name}.png")
 
 
 def main_result(spiking: dict, every: dict) -> None:
@@ -120,7 +80,7 @@ def main_result(spiking: dict, every: dict) -> None:
     legend(fig, 0.43, 0.83, "all 39 events", ms=10, mfc=CREAM, mec=SLATE, mew=1.8)
     fig.patches.append(Rectangle((0.6, 0.83 - 0.018), 0.025, 0.036, color=TINT, transform=fig.transFigure))
     fig.text(0.635, 0.83, "too small to detect (80% power)", va="center", fontsize=14, color=SLATE)
-    save(fig, "1_main_result")
+    save(fig, OUT, "1_main_result")
 
 
 def wave_shape(events: list[dict], weekly: dict) -> None:
@@ -153,7 +113,7 @@ def wave_shape(events: list[dict], weekly: dict) -> None:
     ax.set_ylabel("topic's share of CMV vs calm (log scale)")
     ax.grid(axis="y", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
-    save(fig, "2_wave_shape")
+    save(fig, OUT, "2_wave_shape")
 
 
 def attention_per_event(events: list[dict], order: list) -> None:
@@ -192,7 +152,7 @@ def attention_per_event(events: list[dict], order: list) -> None:
     ax.set_ylim(len(order) - 0.4, -0.6)
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
-    save(fig, "3_attention_per_event")
+    save(fig, OUT, "3_attention_per_event")
 
 
 def topic_share(events: list[dict], order: list) -> None:
@@ -232,17 +192,15 @@ def topic_share(events: list[dict], order: list) -> None:
     fig.patches.append(FancyArrowPatch((0.56, 0.83), (0.592, 0.83), arrowstyle="-|>", color=ORANGE, alpha=0.55, lw=1.6,
                                        mutation_scale=11, transform=fig.transFigure))
     fig.text(0.6, 0.83, "one event, calm → after (blue: fell)", va="center", fontsize=14, color=SLATE)
-    save(fig, "4_topic_share")
+    save(fig, OUT, "4_topic_share")
 
 
 def main():
-    for f in ("IBMPlexSans-Regular.ttf", "IBMPlexSans-Bold.ttf"):
-        font_manager.fontManager.addfont(os.path.join("config", "fonts", f))
-    os.makedirs(OUT, exist_ok=True)
-    events = read("per_event.csv")
-    spiking = next(r for r in read("per_topic.csv") if r["cluster"] == "all")
-    every = next(r for r in read("per_topic_all_events.csv") if r["cluster"] == "all")
-    weekly = {(r["cluster"], r["event"], r["week"]): r for r in read("weekly.csv")}
+    setup(OUT)
+    events = read(data_path("q2", "per_event.csv"))
+    spiking = next(r for r in read(data_path("q2", "per_topic.csv")) if r["cluster"] == "all")
+    every = next(r for r in read(data_path("q2", "per_topic_all_events.csv")) if r["cluster"] == "all")
+    weekly = {(r["cluster"], r["event"], r["week"]): r for r in read(data_path("q2", "weekly.csv"))}
     # Topics from the strongest to the weakest mean attention over their events
     order = sorted(SHORT, key=lambda c: -np.mean([e["attention"] for e in events if e["cluster"] == c]))
     with plt.rc_context(STYLE):
