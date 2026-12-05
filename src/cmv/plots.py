@@ -37,13 +37,11 @@ def read(path: str) -> list[dict]:
     return rows
 
 
-def title(fig, text: str) -> None:
-    fig.text(0.045, 0.94, text, fontsize=24, fontweight="bold", color=NAVY, va="top")
-
-
-def legend(fig, x: float, y: float, label: str, **marker) -> None:
-    fig.lines.append(plt.Line2D([x], [y], marker="o", transform=fig.transFigure, **marker))
-    fig.text(x + 0.015, y, label, va="center", fontsize=14, color=SLATE)
+def legend(fig, x: float, y: float, label: str, lw: float = 0, **marker) -> None:
+    # A circle like the plot's markers; with lw > 0 also a short line through it, for line charts
+    fig.lines.append(plt.Line2D([x - 0.02, x, x + 0.02], [y] * 3, marker="o", markevery=[1], lw=lw, transform=fig.transFigure,
+                                **marker))
+    fig.text(x + (0.035 if lw else 0.015), y, label, va="center", fontsize=14, color=SLATE)
 
 
 def save(fig, out: str, name: str) -> None:
