@@ -31,6 +31,12 @@ uv run --env-file .env python scripts/u1_baselines.py   # random partition, TF-I
 uv run --env-file .env python scripts/u1_group.py       # broad topics from config/u1_topics.csv
 ```
 
+Q1 topic delta trends use the committed U1 post-to-topic map and the openness dataset; embeddings and the clustering grid are not needed:
+```bash
+uv run --env-file .env python scripts/q1_delta_trends.py  # data/q1/topic_year_rates.csv, topic_year_transitions.csv, and figures
+```
+The rates table contains topic-by-year delta rates and changes against the yearly average, previous year, and 2013 baseline. The transitions table and figures cover yearly topic-share changes, delta-rate changes, and topic rankings.
+
 Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`:
 ```bash
 uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; under a minute
@@ -50,6 +56,8 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 | `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
+| `data/q1/topic_year_rates.csv` | 60 | Q1 topic delta rates, 2013–2017 |
+| `data/q1/topic_year_transitions.csv` | 48 | Q1 year-to-year topic-share and delta-rate changes |
 | `data/q2/per_event.csv`, `per_topic.csv` | 39, 6 | Q2 (estimates with bootstrap intervals) |
 
 ## Tests
