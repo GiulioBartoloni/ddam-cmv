@@ -29,17 +29,13 @@ uv run --env-file .env python scripts/u1_assign.py      # labels every post with
 uv run --env-file .env python scripts/u1_describe.py    # data/u1/cluster_sheet.md
 uv run --env-file .env python scripts/u1_baselines.py   # random partition, TF-IDF K-means and bisecting at k 35 (needs the grid); data/u1/baselines.csv
 uv run --env-file .env python scripts/u1_group.py       # broad topics from config/u1_topics.csv
+uv run --env-file .env python scripts/u1_figures.py     # data/u1/figures/1_topic_map.png to 3_election_check.png; no Spark, needs the grid and baselines
 ```
 
-Q1 topic delta trends use the committed U1 post-to-topic map and the openness dataset; embeddings and the clustering grid are not needed:
+Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`. The U1 and Q2 figures use the IBM Plex Sans font in `config/fonts/` (SIL Open Font License, `OFL.txt`):
 ```bash
-uv run --env-file .env python scripts/q1_delta_trends.py  # data/q1/topic_year_rates.csv, topic_year_transitions.csv, and figures
-```
-The rates table contains topic-by-year delta rates and changes against the yearly average, previous year, and 2013 baseline. The transitions table and figures cover yearly topic-share changes, delta-rate changes, and topic rankings.
-
-Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`:
-```bash
-uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic.csv, weekly.png, topics.png; under a minute
+uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic*.csv, weekly.csv; under a minute
+uv run --env-file .env python scripts/q2_figures.py    # data/q2/figures/1_main_result.png to 4_topic_share.png; no Spark, a few seconds
 ```
 
 `u1_embed.py` skips years already written. If you rerun the data pipeline after changing the cleaning, delete `data/parquet/u1/embeddings` first.
@@ -56,9 +52,9 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 | `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
-| `data/q1/topic_year_rates.csv` | 60 | Q1 topic delta rates, 2013–2017 |
-| `data/q1/topic_year_transitions.csv` | 48 | Q1 year-to-year topic-share and delta-rate changes |
-| `data/q2/per_event.csv`, `per_topic.csv` | 39, 6 | Q2 (estimates with bootstrap intervals) |
+| `data/u1/cluster_sizes.csv` | 35 | U1 figures (posts per cluster, all years) |
+| `data/q2/per_event.csv`, `per_topic.csv`, `per_topic_all_events.csv` | 39, 7, 7 | Q2 (per event with a spike flag; per topic on the spiking events; per topic on all events) |
+| `data/q2/weekly.csv` | 657 | Q2 figures (topic and control posts per week around each event) |
 
 ## Tests
 `uv run --env-file .env pytest` runs every test on a small hand-written fixture (`tests/fixtures/threads.jsonl`). The two Spark NLP tests are skipped by default; run them on their own with `uv run --env-file .env pytest -m sparknlp`.

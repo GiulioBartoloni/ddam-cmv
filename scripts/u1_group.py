@@ -24,6 +24,8 @@ def main():
     # Save map
     write_rows("config/u1_post_topic.csv", ["post_id", "split", "cluster", "broad_topic"],
                [(r.post_id, r.split, r.cluster, r.broad_topic) for r in out.orderBy("post_id").collect()])
+    # Posts per cluster, all years, for the topic map figure
+    write_rows(data_path("u1", "cluster_sizes.csv"), ["cluster", "posts"], sorted(out.groupBy("cluster").count().collect()))
 
 
 if __name__ == "__main__":
