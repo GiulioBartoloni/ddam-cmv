@@ -2,12 +2,13 @@ import os
 from decimal import Decimal, ROUND_HALF_UP
 from math import hypot
 
-import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.colors import LinearSegmentedColormap
 from pyspark.sql import functions as F
 
 from cmv.config import data_path, get_spark
+from cmv.plots import BLUE, CREAM, DPI, GRID, NAVY, ORANGE, RULE, SIZE, SLATE, STYLE, legend, setup
 from cmv.quality import write_rows
 
 YEARS = list(range(2013, 2018))
@@ -169,26 +170,30 @@ def plot_heatmap(comparison: list[dict], topics: list[str], path: str) -> None:
         for topic in topics
     ])
 
-    cmap = plt.get_cmap("YlOrRd").copy()
-    cmap.set_bad("#d9d9d9")
-    fig, ax = plt.subplots(figsize=(12, max(6, len(topics) * 0.55)))
-    image = ax.imshow(np.ma.masked_invalid(matrix), aspect="auto", cmap=cmap, vmin=0, vmax=100)
+    # one hue from the background to the accent, so darker means a higher delta rate
+    cmap = LinearSegmentedColormap.from_list("q1", [CREAM, ORANGE])
+    cmap.set_bad(GRID)
+    fig, ax = plt.subplots(figsize=SIZE)
+    image = ax.imshow(np.ma.masked_invalid(matrix), aspect="auto", cmap=cmap, vmin=0, vmax=70)
     ax.set_xticks(range(len(years)), years)
-    ax.set_yticks(range(len(topics)), topics)
-    ax.set_xlabel("Year")
-    ax.set_ylabel("Broad topic")
-    ax.set_title("OP delta rate by topic and year")
+    ax.set_yticks(range(len(topics)), topics, fontsize=13, color=NAVY)
+    ax.tick_params(length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
 
     for row_index, topic in enumerate(topics):
         for col_index, year in enumerate(years):
             value = values[topic, year]
             label = "n/a" if value is None else f"{value:.1f}%"
-            color = "black" if value is None or value < 55 else "white"
-            ax.text(col_index, row_index, label, ha="center", va="center", color=color)
+            color = NAVY if value is None or value < 52 else CREAM
+            ax.text(col_index, row_index, label, ha="center", va="center", fontsize=12, color=color)
 
-    fig.colorbar(image, ax=ax, label="Posts with OP delta (%)")
+    bar = fig.colorbar(image, ax=ax)
+    bar.set_label("posts with an OP delta (%)", labelpad=14)
+    bar.outline.set_visible(False)
+    bar.ax.tick_params(length=0)
     fig.tight_layout()
-    fig.savefig(path, dpi=180, bbox_inches="tight")
+    fig.savefig(path, dpi=DPI)
     plt.close(fig)
 
 
@@ -204,29 +209,28 @@ def plot_topic_lines(comparison: list[dict], topics: list[str], path: str) -> No
     y_max = min(100, max(5, int(np.ceil(max(all_rates) / 5) * 5)))
     ncols = 4
     nrows = int(np.ceil(len(topics) / ncols))
-    fig, axes = plt.subplots(nrows, ncols, figsize=(18, 10), sharex=True, sharey=True)
+    fig, axes = plt.subplots(nrows, ncols, figsize=SIZE, sharex=True, sharey=True)
+    fig.subplots_adjust(left=0.08, right=0.98, top=0.86, bottom=0.07, hspace=0.45, wspace=0.08)
     axes = np.asarray(axes).ravel()
 
     for ax, topic in zip(axes, topics):
         topic_rates = [by_topic_year[topic, year]["topic_rate_pct"] for year in YEARS]
         annual_rates = [by_topic_year[topic, year]["year_rate_pct"] for year in YEARS]
-        ax.plot(YEARS, topic_rates, marker="o", label="Topic")
-        ax.plot(YEARS, annual_rates, marker="o", linestyle="--", color="darkorange",
-                label="Yearly average")
-        ax.set_title(topic, fontsize=10)
+        ax.plot(YEARS, annual_rates, marker="o", ms=4, lw=1.5, linestyle="--", color=SLATE, mfc=CREAM, zorder=2)
+        ax.plot(YEARS, topic_rates, marker="o", ms=5, lw=2.5, color=ORANGE, zorder=3)
+        ax.set_title(topic, fontsize=12, color=NAVY)
         ax.set_ylim(0, y_max)
-        ax.set_xticks(YEARS)
-        ax.grid(True, alpha=0.3)
+        ax.set_xticks(YEARS, [f"'{year % 100}" for year in YEARS], fontsize=11)
+        ax.tick_params(axis="y", labelsize=11)
+        ax.grid(axis="y", color=GRID, lw=0.8)
+        ax.set_axisbelow(True)
 
     for ax in axes[len(topics):]:
         ax.set_visible(False)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=2, frameon=False)
-    fig.supxlabel("Year")
-    fig.supylabel("OP delta rate (%)")
-    fig.suptitle("OP delta rate by topic over time", y=1.02)
-    fig.tight_layout(rect=[0.03, 0.03, 1, 0.93])
-    fig.savefig(path, dpi=180, bbox_inches="tight")
+    legend(fig, 0.1, 0.95, "topic", lw=2.5, ms=6, color=ORANGE)
+    legend(fig, 0.24, 0.95, "all posts that year", lw=1.5, ms=5, color=SLATE, linestyle="--", mfc=CREAM)
+    fig.supylabel("OP delta rate (%)", color=SLATE, fontsize=14)
+    fig.savefig(path, dpi=DPI)
     plt.close(fig)
 
 
@@ -241,26 +245,25 @@ def plot_2013_2017_change(comparison: list[dict], path: str) -> None:
 
     labels = [r["broad_topic"] for r in rows]
     values = [r["change_vs_2013_pp"] for r in rows]
-    fig, ax = plt.subplots(figsize=(12, 7))
+    fig, ax = plt.subplots(figsize=SIZE)
     positions = np.arange(len(rows))
-    ax.barh(positions, values, color="#4c78a8")
-    ax.set_yticks(positions, labels)
+    ax.barh(positions, values, height=0.6, color=ORANGE)
+    ax.set_yticks(positions, labels, fontsize=13, color=NAVY)
     low, high = min(0, min(values)), max(0, max(values))
     span = max(high - low, 0.1)
     padding = span * 0.025
 
     for position, value in zip(positions, values):
         ax.text(value + (padding if value >= 0 else -padding), position,
-                f"{value:+.2f} pp", va="center",
+                f"{value:+.1f} pp", va="center", fontsize=12, color=NAVY,
                 ha="left" if value >= 0 else "right")
 
     ax.set_xlim(low - padding * 5 if low < 0 else 0, high + padding * 5)
-    ax.set_xlabel("Change in OP delta rate, 2013 to 2017 (percentage points)")
-    ax.set_title("OP delta rate change by topic, 2013 to 2017")
-    ax.grid(axis="x", linestyle=":", alpha=0.4)
+    ax.set_xlabel("change in OP delta rate, 2013 to 2017 (percentage points)")
+    ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     fig.tight_layout()
-    fig.savefig(path, dpi=180, bbox_inches="tight")
+    fig.savefig(path, dpi=DPI)
     plt.close(fig)
 
 
@@ -282,8 +285,10 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
         raise ValueError(f"Expected 48 scatter observations, found {len(observations)}.")
 
     transition_names = [f"{year - 1}-{year}" for year in YEARS[1:]]
-    colors = dict(zip(transition_names, plt.get_cmap("tab10").colors))
-    fig, ax = plt.subplots(figsize=(13, 9))
+    # the transitions are ordered in time, so one hue from light (earliest) to dark (latest)
+    colors = dict(zip(transition_names, ["#9db3d4", "#6a8cc0", BLUE, NAVY]))
+    fig, ax = plt.subplots(figsize=SIZE)
+    fig.subplots_adjust(left=0.1, right=0.97, top=0.88, bottom=0.11)
     for transition in transition_names:
         points = [p for p in observations if p["transition"] == transition]
         ax.scatter(
@@ -291,10 +296,9 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
             [p["y"] for p in points],
             label=transition,
             color=colors[transition],
-            s=65,
-            alpha=0.85,
-            edgecolor="white",
-            linewidth=0.6,
+            s=70,
+            edgecolor=CREAM,
+            linewidth=0.8,
         )
 
     x_span = max(p["x"] for p in observations) - min(p["x"] for p in observations)
@@ -323,27 +327,30 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
             if point not in labeled:
                 labeled.append(point)
 
+    x_right = max(p["x"] for p in observations) - 0.4 * x_scale
     for point in labeled:
+        left = point["x"] > x_right
         ax.annotate(
             f'{point["topic"]} ({point["transition"]})',
             (point["x"], point["y"]),
-            xytext=(6, 6),
+            xytext=(-8 if left else 8, 6),
             textcoords="offset points",
-            fontsize=8,
+            ha="right" if left else "left",
+            fontsize=11,
+            color=NAVY,
+            bbox=dict(boxstyle="square,pad=0.15", fc=CREAM, ec="none", alpha=0.85),
+            zorder=4,
         )
 
-    ax.axhline(0, color="gray", linewidth=0.9, linestyle="--")
-    ax.axvline(0, color="gray", linewidth=0.9, linestyle="--")
-    ax.set_xlabel("Year-to-year change in topic share (percentage points)")
-    ax.set_ylabel("Year-to-year change in OP delta rate (percentage points)")
-    ax.set_title("Topic-share changes vs. OP delta-rate changes")
-    ax.legend(title="Transition", frameon=False)
-    ax.grid(True, linestyle=":", alpha=0.3)
+    ax.axhline(0, color=SLATE, linewidth=1)
+    ax.axvline(0, color=SLATE, linewidth=1)
+    ax.set_xlabel("year-to-year change in topic share (percentage points)")
+    ax.set_ylabel("year-to-year change in OP delta rate (pp)")
+    ax.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    fig.tight_layout()
-    fig.savefig(path, dpi=180, bbox_inches="tight")
+    for i, transition in enumerate(transition_names):
+        legend(fig, 0.12 + i * 0.14, 0.95, transition, ms=9, color=colors[transition])
+    fig.savefig(path, dpi=DPI)
     plt.close(fig)
 
 
@@ -374,25 +381,22 @@ def build_ranks(comparison: list[dict], topics: list[str]) -> dict[tuple[str, in
 
 
 def draw_bump_chart(ax, topics: list[str], ranks: dict[tuple[str, int], float], focus: str | None = None,) -> None:
-    palette = plt.get_cmap("tab20").colors
-    colors = {topic: palette[i] for i, topic in enumerate(topics)}
     draw_order = [topic for topic in topics if topic != focus]
     if focus is not None:
         draw_order.append(focus)
 
     for topic in draw_order:
         values = [ranks[topic, year] for year in YEARS]
+        # without a focus every line is slate; with one, the focus is orange and the rest recede
         highlighted = focus is None or topic == focus
-        color = "#e66100" if topic == focus == "Internet and Reddit" else colors[topic]
-        alpha = 1.0 if highlighted else 0.18
+        color = ORANGE if topic == focus else (SLATE if focus is None else RULE)
         ax.plot(
             YEARS,
             values,
             marker="o",
-            markersize=5 if highlighted else 4,
-            linewidth=3 if focus == topic else 1.7,
+            markersize=6 if highlighted else 4,
+            linewidth=3 if focus == topic else 1.5,
             color=color,
-            alpha=alpha,
             zorder=3 if topic == focus else 1,
         )
         for year, rank in ((YEARS[0], values[0]), (YEARS[-1], values[-1])):
@@ -403,34 +407,26 @@ def draw_bump_chart(ax, topics: list[str], ranks: dict[tuple[str, int], float], 
                 textcoords="offset points",
                 ha="right" if year == YEARS[0] else "left",
                 va="center",
-                fontsize=9 if topic == focus else 8,
+                fontsize=12,
                 fontweight="bold" if topic == focus else "normal",
-                color=color,
-                alpha=1.0 if highlighted else 0.3,
+                color=(NAVY if focus is None else ORANGE) if highlighted else SLATE,
             )
 
     ax.set_xticks(YEARS)
     ax.set_yticks(range(1, EXPECTED_TOPICS + 1))
     ax.set_ylim(EXPECTED_TOPICS + 0.5, 0.5)
-    ax.set_xlim(YEARS[0] - 0.9, YEARS[-1] + 0.9)
-    ax.set_xlabel("Year")
-    ax.set_ylabel("Rank (1 = highest delta rate)")
-    title = "Topic rankings by delta rate, 2013–2017"
-    if focus is not None:
-        title += f"\nHighlighted: {focus}"
-    ax.set_title(title)
-    ax.grid(axis="y", linestyle=":", alpha=0.35)
+    ax.set_xlim(YEARS[0] - 2.3, YEARS[-1] + 2.3)
+    ax.set_ylabel("rank (1 = highest delta rate)")
+    ax.grid(axis="y", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
 
 
 def plot_bump_charts(topics: list[str], ranks: dict[tuple[str, int], float], output_dir: str,) -> None:
     # create a bump chart plus 3 more figures highlighting interesting patterns
-    fig, ax = plt.subplots(figsize=(16, 9))
+    fig, ax = plt.subplots(figsize=SIZE)
     draw_bump_chart(ax, topics, ranks)
     fig.tight_layout()
-    fig.savefig(os.path.join(output_dir, "delta_rate_rankings.png"), dpi=180, bbox_inches="tight")
+    fig.savefig(os.path.join(output_dir, "delta_rate_rankings.png"), dpi=DPI)
     plt.close(fig)
 
     focus_topics = [
@@ -447,17 +443,18 @@ def plot_bump_charts(topics: list[str], ranks: dict[tuple[str, int], float], out
         "Politics and elections": "delta_rate_rankings_politics_and_elections.png",
     }
     for focus in focus_topics:
-        fig, ax = plt.subplots(figsize=(16, 9))
+        fig, ax = plt.subplots(figsize=SIZE)
         draw_bump_chart(ax, topics, ranks, focus)
         fig.tight_layout()
-        fig.savefig(os.path.join(output_dir, filenames[focus]), dpi=180, bbox_inches="tight")
+        fig.savefig(os.path.join(output_dir, filenames[focus]), dpi=DPI)
         plt.close(fig)
 
 
 def main():
     spark = get_spark("q1_delta_trends")
     output_dir = data_path("q1")
-    os.makedirs(output_dir, exist_ok=True)
+    setup(output_dir)
+    plt.rcParams.update(STYLE)
 
     # create the comparison and transitions tables and write them to CSV files
     try:

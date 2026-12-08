@@ -32,6 +32,12 @@ uv run --env-file .env python scripts/u1_group.py       # broad topics from conf
 uv run --env-file .env python scripts/u1_figures.py     # data/u1/figures/1_topic_map.png to 3_election_check.png; no Spark, needs the grid and baselines
 ```
 
+Q1 topic delta trends use the committed U1 post-to-topic map and the openness dataset; embeddings and the clustering grid are not needed:
+```bash
+uv run --env-file .env python scripts/q1_delta_trends.py  # data/q1/topic_year_rates.csv, topic_year_transitions.csv, and figures
+```
+The rates table contains topic-by-year delta rates and changes against the yearly average, previous year, and 2013 baseline. The transitions table and figures cover yearly topic-share changes, delta-rate changes, and topic rankings.
+
 Q2 (topics in the news) then runs on the U1 topics and the event list in `config/q2_events.csv`. The U1 and Q2 figures use the IBM Plex Sans font in `config/fonts/` (SIL Open Font License, `OFL.txt`):
 ```bash
 uv run --env-file .env python scripts/q2_events.py     # data/q2/per_event.csv, per_topic*.csv, weekly.csv; under a minute
@@ -52,6 +58,8 @@ The grid is needed only to redo the choice of model and for the baselines. To ge
 | `data/parquet/u1/post_cluster` | 50,585 | Q2 (35 clusters) |
 | `data/parquet/u1/post_topic` | 50,585 | Q2 (12 broad topics) |
 | `config/u1_post_topic.csv` | 50,585 | Q1, S7 (post to cluster and broad topic, committed) |
+| `data/q1/topic_year_rates.csv` | 60 | Q1 topic delta rates, 2013–2017 |
+| `data/q1/topic_year_transitions.csv` | 48 | Q1 year-to-year topic-share and delta-rate changes |
 | `data/u1/cluster_sizes.csv` | 35 | U1 figures (posts per cluster, all years) |
 | `data/q2/per_event.csv`, `per_topic.csv`, `per_topic_all_events.csv` | 39, 7, 7 | Q2 (per event with a spike flag; per topic on the spiking events; per topic on all events) |
 | `data/q2/weekly.csv` | 657 | Q2 figures (topic and control posts per week around each event) |

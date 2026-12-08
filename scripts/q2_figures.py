@@ -48,7 +48,7 @@ def main_result(spiking: dict, every: dict) -> None:
     fig.subplots_adjust(left=0.23, right=0.95, top=0.84, bottom=0.14)
     ax.axvline(1, color=SLATE, lw=1, zorder=1)
     for i, (m, label) in enumerate(rows):
-        for row, dy, filled in [(spiking, -0.1, True), (every, 0.17, False)]:
+        for row, dy, filled in [(every, -0.1, True), (spiking, 0.17, False)]:
             est, lo, hi = ratio(row, m)
             ax.plot([lo, hi], [i + dy, i + dy], color=ORANGE if filled else SLATE, lw=4 if filled else 2, solid_capstyle="butt", zorder=2)
             ax.plot(est, i + dy, "o", ms=13 if filled else 10, mfc=ORANGE if filled else CREAM, mec=ORANGE if filled else SLATE,
@@ -66,8 +66,8 @@ def main_result(spiking: dict, every: dict) -> None:
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     ax.set_xlabel("wave / calm, relative to other topics (log scale)")
-    legend(fig, 0.235, 0.92, "21 spiking events", ms=13, color=ORANGE)
-    legend(fig, 0.43, 0.92, "all 39 events", ms=10, mfc=CREAM, mec=SLATE, mew=1.8)
+    legend(fig, 0.235, 0.92, "all 39 events", ms=13, color=ORANGE)
+    legend(fig, 0.38, 0.92, "21 spiking events (check)", ms=10, mfc=CREAM, mec=SLATE, mew=1.8)
     save(fig, OUT, "1_main_result")
 
 
