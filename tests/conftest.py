@@ -7,9 +7,16 @@ from pyspark.sql import SparkSession
 
 from cmv.config import spark_conf
 
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(__file__))
+
 # A zone where 23:30 UTC on 31 December is already the next year, so code that uses local time instead of UTC fails.
 os.environ["TZ"] = "Europe/Rome"
-time.tzset()
+if hasattr(time, "tzset"):
+    time.tzset()
 
 
 @pytest.fixture(scope="session")
