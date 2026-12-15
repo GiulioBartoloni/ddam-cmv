@@ -285,8 +285,10 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
         raise ValueError(f"Expected 48 scatter observations, found {len(observations)}.")
 
     transition_names = [f"{year - 1}-{year}" for year in YEARS[1:]]
-    # the transitions are ordered in time, so one hue from light (earliest) to dark (latest)
-    colors = dict(zip(transition_names, ["#9db3d4", "#6a8cc0", BLUE, NAVY]))
+    # the transitions are ordered in time, so the colours run from warm (earliest) to cool (latest)
+    colors = dict(zip(transition_names, ["#c99a1e", ORANGE, BLUE, NAVY]))
+    # a shape per transition too, so they stay apart without colour (projector, greyscale print)
+    markers = dict(zip(transition_names, ["o", "s", "^", "D"]))
     fig, ax = plt.subplots(figsize=SIZE)
     fig.subplots_adjust(left=0.1, right=0.97, top=0.88, bottom=0.11)
     for transition in transition_names:
@@ -296,9 +298,12 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
             [p["y"] for p in points],
             label=transition,
             color=colors[transition],
-            s=70,
+            marker=markers[transition],
+            s=80,
             edgecolor=CREAM,
             linewidth=0.8,
+            # above the labels: if no free spot exists, the label's edge is hidden, never a point
+            zorder=5,
         )
 
     x_span = max(p["x"] for p in observations) - min(p["x"] for p in observations)
@@ -327,20 +332,32 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
             if point not in labeled:
                 labeled.append(point)
 
-    x_right = max(p["x"] for p in observations) - 0.4 * x_scale
+    # Each label sits next to its point: above if that covers no other point, else below, right or left
+    # (the first free side). The free check measures the drawn text box in pixels, so the limits are frozen first.
+    ax.set_xlim(ax.get_xlim())
+    ax.set_ylim(ax.get_ylim())
+    renderer = fig.canvas.get_renderer()
+    pixels = ax.transData.transform([(p["x"], p["y"]) for p in observations])
+    frame = ax.get_window_extent()
+    sides = [((0, 9), "center", "bottom"), ((0, -9), "center", "top"), ((9, 0), "left", "center"), ((-9, 0), "right", "center")]
+    style = dict(textcoords="offset points", fontsize=11, color=NAVY, zorder=4,
+                 # a solid box, so grid and axis lines don't run through the text
+                 bbox=dict(boxstyle="square,pad=0.15", fc=CREAM, ec="none"))
+    placed = []
     for point in labeled:
-        left = point["x"] > x_right
-        ax.annotate(
-            f'{point["topic"]} ({point["transition"]})',
-            (point["x"], point["y"]),
-            xytext=(-8 if left else 8, 6),
-            textcoords="offset points",
-            ha="right" if left else "left",
-            fontsize=11,
-            color=NAVY,
-            bbox=dict(boxstyle="square,pad=0.15", fc=CREAM, ec="none", alpha=0.85),
-            zorder=4,
-        )
+        text, xy = f'{point["topic"]} ({point["transition"]})', (point["x"], point["y"])
+        for offset, ha, va in sides:
+            label = ax.annotate(text, xy, xytext=offset, ha=ha, va=va, **style)
+            box = label.get_window_extent(renderer).padded(8)
+            inside = frame.x0 <= box.x0 and box.x1 <= frame.x1 and frame.y0 <= box.y0 and box.y1 <= frame.y1
+            if inside and not any(box.contains(px, py) for px, py in pixels) and not any(box.overlaps(b) for b in placed):
+                break
+            label.remove()
+        else:
+            # no free side: keep it above, the points are drawn on top so none is hidden
+            label = ax.annotate(text, xy, xytext=sides[0][0], ha=sides[0][1], va=sides[0][2], **style)
+            box = label.get_window_extent(renderer)
+        placed.append(box)
 
     ax.axhline(0, color=SLATE, linewidth=1)
     ax.axvline(0, color=SLATE, linewidth=1)
@@ -349,7 +366,7 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
     ax.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     for i, transition in enumerate(transition_names):
-        legend(fig, 0.12 + i * 0.14, 0.95, transition, ms=9, color=colors[transition])
+        legend(fig, 0.12 + i * 0.14, 0.95, transition, ms=9, color=colors[transition], marker=markers[transition])
     fig.savefig(path, dpi=DPI)
     plt.close(fig)
 

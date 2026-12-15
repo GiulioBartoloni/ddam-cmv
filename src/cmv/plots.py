@@ -38,9 +38,9 @@ def read(path: str) -> list[dict]:
 
 
 def legend(fig, x: float, y: float, label: str, lw: float = 0, **marker) -> None:
-    # A circle like the plot's markers; with lw > 0 also a short line through it, for line charts
-    fig.lines.append(plt.Line2D([x - 0.02, x, x + 0.02], [y] * 3, marker="o", markevery=[1], lw=lw, transform=fig.transFigure,
-                                **marker))
+    # A marker like the plot's (a circle unless the caller passes marker=); with lw > 0 also a short line through it, for line charts
+    marker.setdefault("marker", "o")
+    fig.lines.append(plt.Line2D([x - 0.02, x, x + 0.02], [y] * 3, markevery=[1], lw=lw, transform=fig.transFigure, **marker))
     fig.text(x + (0.035 if lw else 0.015), y, label, va="center", fontsize=14, color=SLATE)
 
 
