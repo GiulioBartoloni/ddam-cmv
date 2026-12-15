@@ -23,5 +23,6 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 markers = ["sparknlp: needs the Spark NLP JARs and model; run with -m sparknlp"]
 addopts = "-m 'not sparknlp'"
