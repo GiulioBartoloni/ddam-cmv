@@ -54,7 +54,7 @@ uv run --env-file .env python scripts/q3_tables.py     # data/q3/report_tables.m
 uv run --env-file .env python scripts/q3_figures.py    # data/q3/figures/1_style_gap.png to 4_by_year.png (transparent background); no Spark
 ```
 
-The supervised task (S1: does a comment sub-thread lead to a delta, a Rule-2 removal or neither, from its first k = 3 comments) runs on the cleaned comments. `sup_model.py` also reads Q3's `data/q3/lexicon_terms.csv`, so run Q3 first. These five scripts start their own Spark session (6 GB driver memory) and always read and write under `data/`, so `CMV_DRIVER_MEMORY` and `CMV_DATA_DIR` from `.env` do not apply to them:
+The supervised task (S1: does a comment sub-thread lead to a delta, a Rule-2 removal or neither, from its first k = 3 comments) runs on the cleaned comments. `sup_model.py` also reads Q3's `data/q3/lexicon_terms.csv`, so run Q3 first. Our results were made with 6 GB of driver memory (`CMV_DRIVER_MEMORY=6g` in `.env`):
 ```bash
 uv run --env-file .env python scripts/sup_target_check.py    # compares prefix lengths k = 1 to 10; data/supervised/sup_target_check.txt
 uv run --env-file .env python scripts/sup_build_features.py  # sub-threads and features for k = 3; data/parquet/supervised/subthreads_k3 and data/supervised/sup_features_check.txt

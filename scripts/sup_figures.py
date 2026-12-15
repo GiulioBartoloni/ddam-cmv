@@ -6,7 +6,9 @@ import sys
 import matplotlib.pyplot as plt
 import pandas as pd
 
-OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else os.path.join("data", "supervised", "figures")
+from cmv.config import data_path
+
+OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else data_path("supervised", "figures")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 plt.rcParams.update({
@@ -63,7 +65,7 @@ plt.close()
 
 #Test set results
 
-df = pd.read_csv("data/supervised/sup_results.csv")
+df = pd.read_csv(data_path("supervised", "sup_results.csv"))
 test = df[df["phase"] == "test"].copy()
 
 configs = ["A", "T", "AT"]
@@ -150,7 +152,7 @@ print(f"Saved figures in {OUT_DIR}: fig_sup_k_sweep.png, fig_sup_test_results.pn
 
 
 #multi-seed stability comparison on test set
-seed_files = sorted(f for f in glob.glob("data/supervised/sup_results*.csv") if "quick" not in f)
+seed_files = sorted(f for f in glob.glob(data_path("supervised", "sup_results*.csv")) if "quick" not in f)
 
 if len(seed_files) > 1:
     dfs = []

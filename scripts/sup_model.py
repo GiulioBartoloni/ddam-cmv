@@ -3,7 +3,7 @@ import re
 import sys
 import os
 
-from pyspark.sql import SparkSession, functions as F
+from pyspark.sql import functions as F
 from pyspark.ml import Pipeline
 from pyspark.ml.feature import (RegexTokenizer, StopWordsRemover, NGram, CountVectorizer,
                                 CountVectorizerModel, IDF, VectorAssembler)
@@ -12,10 +12,12 @@ from pyspark.ml.classification import (LogisticRegression, RandomForestClassifie
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
 from pyspark.ml.functions import vector_to_array
 
-TABLE = "data/parquet/supervised/subthreads_k3"
+from cmv.config import data_path, get_spark
+
+TABLE = data_path("parquet", "supervised", "subthreads_k3")
 SAMPLE = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
-LEXICON = sys.argv[2] if len(sys.argv) > 2 else "data/q3/lexicon_terms.csv"
-OUT_DIR = "data/supervised"
+LEXICON = sys.argv[2] if len(sys.argv) > 2 else data_path("q3", "lexicon_terms.csv")
+OUT_DIR = data_path("supervised")
 os.makedirs(OUT_DIR, exist_ok=True)
 SEED = int(sys.argv[3]) if len(sys.argv) > 3 else 42
 SUFFIX = ("" if SAMPLE >= 1.0 else "_quick") + ("" if SEED == 42 else "_s%d" % SEED)
@@ -28,10 +30,8 @@ MULT_GRID = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.25,
 CLASSES = [0.0, 1.0, 2.0]
 NAMES = {0.0: "neither", 1.0: "delta", 2.0: "rule 2"}
 
-spark = (SparkSession.builder.appName("sup_model")
-         .config("spark.driver.memory", "6g")
-         .config("spark.sql.shuffle.partitions", "48")
-         .getOrCreate())
+# master, driver memory, shuffle partitions and time zone come from .env (cmv.config)
+spark = get_spark("sup_model")
 spark.sparkContext.setLogLevel("ERROR")
 
 lines = []

@@ -1,19 +1,19 @@
 import sys
 import os
 
-from pyspark.sql import SparkSession, Window
+from pyspark.sql import Window
 from pyspark.sql import functions as F
 
-COMMENTS = sys.argv[1] if len(sys.argv) > 1 else "data/parquet/clean/comments" 
+from cmv.config import data_path, get_spark
+
+COMMENTS = sys.argv[1] if len(sys.argv) > 1 else data_path("parquet", "clean", "comments") 
 KS = [1, 2, 3, 4, 5, 6, 8, 10]
 WINDOW_S = 24 * 3600
-OUT = "data/supervised/sup_target_check.txt"
+OUT = data_path("supervised", "sup_target_check.txt")
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
-spark = (SparkSession.builder.master("local[*]").appName("sup_target_check")
-         .config("spark.driver.memory", "6g")
-         .config("spark.sql.shuffle.partitions", "48")
-         .getOrCreate())
+# master, driver memory, shuffle partitions and time zone come from .env (cmv.config)
+spark = get_spark("sup_target_check")
 spark.sparkContext.setLogLevel("ERROR")
 
 out = open(OUT, "w", encoding="utf-8")

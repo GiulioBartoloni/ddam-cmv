@@ -1,11 +1,13 @@
 import sys
 from functools import reduce
 
-from pyspark.sql import SparkSession, functions as F, Window
+from pyspark.sql import functions as F, Window
 
-COMMENTS = sys.argv[1] if len(sys.argv) > 1 else "data/parquet/clean/comments"
-OUT = sys.argv[2] if len(sys.argv) > 2 else "data/parquet/supervised/subthreads_k3"
-REPORT = "data/supervised/sup_features_check.txt"
+from cmv.config import data_path, get_spark
+
+COMMENTS = sys.argv[1] if len(sys.argv) > 1 else data_path("parquet", "clean", "comments")
+OUT = sys.argv[2] if len(sys.argv) > 2 else data_path("parquet", "supervised", "subthreads_k3")
+REPORT = data_path("supervised", "sup_features_check.txt")
 K = 3
 WINDOW_S = 24 * 3600
 
@@ -13,11 +15,8 @@ WINDOW_S = 24 * 3600
 PREVIOUS = {"sub-threads": 665880, "dropped": 14944, "short": 418825, "kept": 232111,
             "delta": 13643, "rule 2": 5284, "neither": 213184}
 
-spark = (SparkSession.builder.appName("sup_build_features")
-         .config("spark.driver.memory", "6g")
-         .config("spark.sql.shuffle.partitions", "48")
-         .config("spark.sql.session.timeZone", "UTC")
-         .getOrCreate())
+# master, driver memory, shuffle partitions and time zone (UTC) come from .env (cmv.config)
+spark = get_spark("sup_build_features")
 spark.sparkContext.setLogLevel("ERROR")
 
 lines = []
