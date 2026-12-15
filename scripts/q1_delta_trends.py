@@ -8,7 +8,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from pyspark.sql import functions as F
 
 from cmv.config import data_path, get_spark
-from cmv.plots import BLUE, CREAM, DPI, GRID, NAVY, ORANGE, RULE, SIZE, SLATE, STYLE, legend, setup
+from cmv.plots import BLUE, CREAM, DPI, GRID, NAVY, ORANGE, RULE, SIZE, SLATE, STYLE, legend, save_both, setup
 from cmv.quality import write_rows
 
 YEARS = list(range(2013, 2018))
@@ -193,8 +193,7 @@ def plot_heatmap(comparison: list[dict], topics: list[str], path: str) -> None:
     bar.outline.set_visible(False)
     bar.ax.tick_params(length=0)
     fig.tight_layout()
-    fig.savefig(path, dpi=DPI)
-    plt.close(fig)
+    save_both(fig, path)
 
 
 def plot_topic_lines(comparison: list[dict], topics: list[str], path: str) -> None:
@@ -230,8 +229,7 @@ def plot_topic_lines(comparison: list[dict], topics: list[str], path: str) -> No
     legend(fig, 0.1, 0.95, "topic", lw=2.5, ms=6, color=ORANGE)
     legend(fig, 0.24, 0.95, "all posts that year", lw=1.5, ms=5, color=SLATE, linestyle="--", mfc=CREAM)
     fig.supylabel("OP delta rate (%)", color=SLATE, fontsize=14)
-    fig.savefig(path, dpi=DPI)
-    plt.close(fig)
+    save_both(fig, path)
 
 
 def plot_2013_2017_change(comparison: list[dict], path: str) -> None:
@@ -263,8 +261,7 @@ def plot_2013_2017_change(comparison: list[dict], path: str) -> None:
     ax.grid(axis="x", color=GRID, lw=0.8)
     ax.set_axisbelow(True)
     fig.tight_layout()
-    fig.savefig(path, dpi=DPI)
-    plt.close(fig)
+    save_both(fig, path)
 
 
 def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
@@ -367,8 +364,7 @@ def plot_share_delta_scatter(transitions: list[dict], path: str) -> None:
     ax.set_axisbelow(True)
     for i, transition in enumerate(transition_names):
         legend(fig, 0.12 + i * 0.14, 0.95, transition, ms=9, color=colors[transition], marker=markers[transition])
-    fig.savefig(path, dpi=DPI)
-    plt.close(fig)
+    save_both(fig, path)
 
 
 def build_ranks(comparison: list[dict], topics: list[str]) -> dict[tuple[str, int], float]:
@@ -443,8 +439,7 @@ def plot_bump_charts(topics: list[str], ranks: dict[tuple[str, int], float], out
     fig, ax = plt.subplots(figsize=SIZE)
     draw_bump_chart(ax, topics, ranks)
     fig.tight_layout()
-    fig.savefig(os.path.join(output_dir, "delta_rate_rankings.png"), dpi=DPI)
-    plt.close(fig)
+    save_both(fig, os.path.join(output_dir, "delta_rate_rankings.png"))
 
     focus_topics = [
         "Identity and discrimination",
@@ -463,8 +458,7 @@ def plot_bump_charts(topics: list[str], ranks: dict[tuple[str, int], float], out
         fig, ax = plt.subplots(figsize=SIZE)
         draw_bump_chart(ax, topics, ranks, focus)
         fig.tight_layout()
-        fig.savefig(os.path.join(output_dir, filenames[focus]), dpi=DPI)
-        plt.close(fig)
+        save_both(fig, os.path.join(output_dir, filenames[focus]))
 
 
 def main():
